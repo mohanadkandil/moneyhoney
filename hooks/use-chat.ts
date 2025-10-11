@@ -5,6 +5,8 @@ import { generateAPIUrl } from '@/utils';
 import { Message } from '@/app/(tabs)/chat';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { database, ChatMessage, Conversation } from '@/lib/database';
+import { addMemories } from '@mem0/vercel-ai-provider';
+import { LanguageModelV2Prompt } from "@ai-sdk/provider";
 import { useGoalsStore } from '@/lib/store/goalsStore';
 
 export function useChat(conversationId?: string) {
@@ -195,6 +197,10 @@ export function useChat(conversationId?: string) {
 
   const sendMessage = useCallback(async (text: string) => {
     let convId = currentConversationId;
+    console.log('Current conversation ID:', convId);
+    const messages: LanguageModelV2Prompt = [
+      { role: "user", content: [{ type: "text", text }] },
+    ];
 
     if (!convId) {
       // Create new conversation if none exists
@@ -211,6 +217,13 @@ export function useChat(conversationId?: string) {
     saveMessageToStorage({ role: 'user', content: text }, convId).catch(error => {
       console.error('Failed to save user message:', error);
     });
+
+    // Add memories for context
+    try {
+      await addMemories(messages, { user_id: "mohanad-123", mem0ApiKey: "m0-64oGK82vUykymK6JBbezT67rIfB75GFy3sHy6lbc" });
+    } catch (error) {
+      console.error('Failed to add memories:', error);
+    }
   }, [currentConversationId, aiSendMessage]);
 
   const createNewConversation = useCallback(async (title?: string) => {

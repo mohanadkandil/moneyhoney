@@ -1,18 +1,23 @@
 import { addToolGoal } from '@/lib/addToolGoal';
 import { openai } from '@ai-sdk/openai';
+import { createMem0 } from '@mem0/vercel-ai-provider';
 import { streamText, UIMessage, convertToModelMessages, stepCountIs } from 'ai';
 
 export async function POST(req: Request) {
   const { messages }: { messages: UIMessage[] } = await req.json();
+  const mem0 = createMem0();
+  
 
   const result = streamText({
-    model: openai('gpt-4o'),
+    model: mem0("gpt-4o", {
+      user_id: "mohanad-123",
+    }),
     tools: {
       addGoal: addToolGoal,
     },
     toolChoice: 'auto',
     stopWhen: stepCountIs(3), // Enable multi-step: user message → tool call → follow-up response
-    onStepFinish: ({ toolCalls,text }) => {
+    onStepFinish: ({ toolCalls, text }) => {
       if (toolCalls.length > 0) {
         console.log('Tool calls:', toolCalls.map(tc => tc.toolName));
       }
