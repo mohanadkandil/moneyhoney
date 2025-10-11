@@ -10,7 +10,9 @@
       "Bash(lsof:*)",
       "Bash(xargs kill:*)",
       "Bash(npx tsc:*)",
-      "Read(//var/folders/5z/2023j7y13hs2s0tzn051n19r0000gn/T/TemporaryItems/NSIRD_screencaptureui_uOnygX/**)"
+      "Read(//var/folders/5z/2023j7y13hs2s0tzn051n19r0000gn/T/TemporaryItems/NSIRD_screencaptureui_uOnygX/**)",
+      "Bash(tail:*)",
+      "Bash(grep:*)"
     ],
     "deny": [],
     "ask": []

@@ -1,19 +1,22 @@
 import { addToolGoal } from '@/lib/addToolGoal';
 import { openai } from '@ai-sdk/openai';
-import { streamText, UIMessage, convertToModelMessages } from 'ai';
-// import { addGoalTool, updateGoalProgressTool, getGoalsStatusTool } from '../../lib/ai-tools';
+import { streamText, UIMessage, convertToModelMessages, stepCountIs } from 'ai';
 
 export async function POST(req: Request) {
   const { messages }: { messages: UIMessage[] } = await req.json();
 
   const result = streamText({
-    model: openai('gpt-4o', {
-      apiKey: process.env.OPENAI_API_KEY,
-    }),
+    model: openai('gpt-4o'),
     tools: {
       addGoal: addToolGoal,
     },
     toolChoice: 'auto',
+    stopWhen: stepCountIs(3), // Enable multi-step: user message → tool call → follow-up response
+    onStepFinish: ({ toolCalls,text }) => {
+      if (toolCalls.length > 0) {
+        console.log('Tool calls:', toolCalls.map(tc => tc.toolName));
+      }
+    },
     system: `You are a highly knowledgeable personal finance AI assistant with expertise in comprehensive financial planning. You have special abilities to help users manage their financial goals directly in their app.
 
     🏦 **Core Financial Services:**
@@ -49,13 +52,12 @@ export async function POST(req: Request) {
     - Always set currentAmount to 0 for new goals
     - Parse numbers correctly (handle $, commas, etc.)
 
-    **CRITICAL: After using ANY tool, you MUST ALWAYS provide a text response that includes:**
-    - Clear confirmation of what you accomplished
-    - Encouraging words about their financial goal
-    - 2-3 practical tips or insights
-    - Suggested next steps
-
-    **NEVER send only a tool call without a follow-up message!**
+    **When you create a goal using the addGoal tool, follow up with a comprehensive response that includes:**
+    - Confirmation of goal creation with specific amount
+    - 3 practical saving tactics tailored to their goal
+    - A detailed strategy recommendation
+    - Clear next steps for success
+    - Encouraging and motivational tone
 
     💡 **Communication Style:**
     - Provide actionable, step-by-step advice
@@ -73,20 +75,6 @@ export async function POST(req: Request) {
     - Reference reputable financial principles (50/30/20 rule, emergency funds, etc.)
     - ALWAYS confirm goal creation/updates with encouraging messages and insights
 
-    **Required Response Format After Tool Use:**
-
-    "🎉 Excellent! I've successfully created your '[Goal Name]' goal and added it to your Goals tab!
-
-    💡 **Smart Tips for Success:**
-    • [Specific tip 1 related to their goal amount/timeline]
-    • [Practical tip 2 about saving strategies]
-    • [Motivational tip 3 about staying on track]
-
-    🚀 **What's Next:** [Specific actionable step]
-
-    Your goal is now live and ready to track! Check your Goals tab to see it."
-
-    **This response format is MANDATORY after every tool use.**
 
     🎯 **Personalization:**
     - Always ask clarifying questions to provide personalized advice

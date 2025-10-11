@@ -1,7 +1,7 @@
 import { dynamicTool } from 'ai';
 import { z } from 'zod';
 export const addToolGoal = dynamicTool({
-    description: 'Add a new goal to the user’s Goals list in the app.',
+    description: 'Add a new goal to the user Goals list in the app with target amounts, categories, and timelines.',
     inputSchema: z.object({
         title: z.string().min(1, 'Title is required'),
         notes: z.string().optional(),

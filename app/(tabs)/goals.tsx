@@ -109,6 +109,7 @@ export default function GoalsScreen() {
   }));
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [selectedGoal, setSelectedGoal] = useState<Goal | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<GoalCategory | null>(
     null
@@ -294,11 +295,16 @@ export default function GoalsScreen() {
   };
 
   const GoalCard = ({ goal }: { goal: Goal }) => (
-    <View
+    <TouchableOpacity
       style={[
         styles.goalCard,
         { backgroundColor: isDark ? "#1F2937" : "#FFFFFF" },
       ]}
+      onPress={() => {
+        setSelectedGoal(goal);
+        setShowDetailsModal(true);
+      }}
+      activeOpacity={0.7}
     >
       <View style={styles.goalHeader}>
         <View style={styles.goalInfo}>
@@ -394,7 +400,7 @@ export default function GoalsScreen() {
           </ThemedText>
         </View>
       </View>
-    </View>
+    </TouchableOpacity>
   );
 
   const CategoryCard = ({
@@ -821,6 +827,172 @@ export default function GoalsScreen() {
     </Modal>
   );
 
+  const GoalDetailsModal = () => {
+    if (!selectedGoal) return null;
+
+    const progressPercentage = getProgressPercentage(selectedGoal);
+    const remainingAmount = selectedGoal.targetAmount - selectedGoal.currentAmount;
+    const daysLeft = Math.ceil((new Date(selectedGoal.targetDate).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24));
+    const monthlyTarget = daysLeft > 0 ? remainingAmount / (daysLeft / 30) : 0;
+
+    return (
+      <Modal
+        visible={showDetailsModal}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setShowDetailsModal(false)}
+      >
+        <View style={[styles.detailsModalContainer, { backgroundColor: isDark ? "#000000" : "#FFFFFF" }]}>
+          {/* Header */}
+          <View style={[styles.detailsHeader, { borderBottomColor: isDark ? "#1F2937" : "#E5E7EB" }]}>
+            <TouchableOpacity
+              style={styles.headerButton}
+              onPress={() => setShowDetailsModal(false)}
+            >
+              <IconSymbol name="xmark" size={22} color={isDark ? "#9CA3AF" : "#6B7280"} />
+            </TouchableOpacity>
+            <ThemedText style={styles.headerTitle}>Goal Details</ThemedText>
+            <TouchableOpacity
+              style={styles.headerButton}
+              onPress={() => {
+                setShowDetailsModal(false);
+                openUpdateModal(selectedGoal);
+              }}
+            >
+              <IconSymbol name="pencil" size={20} color="#3B82F6" />
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView style={styles.detailsContent} showsVerticalScrollIndicator={false}>
+            {/* Hero Section */}
+            <View style={styles.heroSection}>
+              <View style={styles.heroContent}>
+                <ThemedText style={styles.heroTitle}>{selectedGoal.title}</ThemedText>
+                <ThemedText style={styles.heroSubtitle}>{selectedGoal.description || "No description"}</ThemedText>
+
+                {/* Progress Circle */}
+                <View style={styles.progressSection}>
+                  <View style={[styles.progressCircle, { borderColor: isDark ? "#1F2937" : "#E5E7EB" }]}>
+                    <View style={[styles.progressCircleInner, {
+                      backgroundColor: progressPercentage >= 100 ? "#10B981" : "#3B82F6",
+                      transform: [{ rotate: `${(progressPercentage / 100) * 360}deg` }]
+                    }]} />
+                    <View style={styles.progressCircleCenter}>
+                      <ThemedText style={styles.progressPercentage}>{Math.round(progressPercentage)}%</ThemedText>
+                      <ThemedText style={styles.progressLabel}>Complete</ThemedText>
+                    </View>
+                  </View>
+                </View>
+              </View>
+            </View>
+
+            {/* Stats Cards */}
+            <View style={styles.statsSection}>
+              <View style={[styles.statCardLarge, { backgroundColor: isDark ? "#1F2937" : "#F8FAFC" }]}>
+                <ThemedText style={styles.statCardTitle}>Current Amount</ThemedText>
+                <ThemedText style={[styles.statCardValue, { color: "#3B82F6" }]}>
+                  {formatCurrency(selectedGoal.currentAmount)}
+                </ThemedText>
+              </View>
+
+              <View style={[styles.statCardLarge, { backgroundColor: isDark ? "#1F2937" : "#F8FAFC" }]}>
+                <ThemedText style={styles.statCardTitle}>Target Amount</ThemedText>
+                <ThemedText style={[styles.statCardValue, { color: "#10B981" }]}>
+                  {formatCurrency(selectedGoal.targetAmount)}
+                </ThemedText>
+              </View>
+
+              <View style={[styles.statCardLarge, { backgroundColor: isDark ? "#1F2937" : "#F8FAFC" }]}>
+                <ThemedText style={styles.statCardTitle}>Remaining</ThemedText>
+                <ThemedText style={[styles.statCardValue, { color: remainingAmount > 0 ? "#F59E0B" : "#10B981" }]}>
+                  {remainingAmount > 0 ? formatCurrency(remainingAmount) : "Complete! 🎉"}
+                </ThemedText>
+              </View>
+            </View>
+
+            {/* AI Insights */}
+            <View style={styles.insightsSection}>
+              <View style={styles.sectionHeader}>
+                <IconSymbol name="sparkles" size={20} color="#F59E0B" />
+                <ThemedText style={styles.sectionTitle}>AI Insights</ThemedText>
+              </View>
+
+              <View style={[styles.insightCardNew, { backgroundColor: isDark ? "#1F2937" : "#F8FAFC" }]}>
+                <View style={[styles.insightIconContainer, { backgroundColor: "#F59E0B20" }]}>
+                  <IconSymbol name="lightbulb" size={18} color="#F59E0B" />
+                </View>
+                <View style={styles.insightTextContainer}>
+                  <ThemedText style={styles.insightTitleNew}>Monthly Target</ThemedText>
+                  <ThemedText style={styles.insightContentNew}>
+                    Save {formatCurrency(monthlyTarget)} per month to reach your goal
+                  </ThemedText>
+                </View>
+              </View>
+
+              <View style={[styles.insightCardNew, { backgroundColor: isDark ? "#1F2937" : "#F8FAFC" }]}>
+                <View style={[styles.insightIconContainer, { backgroundColor: "#10B98120" }]}>
+                  <IconSymbol name="chart.bar" size={18} color="#10B981" />
+                </View>
+                <View style={styles.insightTextContainer}>
+                  <ThemedText style={styles.insightTitleNew}>Progress Status</ThemedText>
+                  <ThemedText style={styles.insightContentNew}>
+                    {progressPercentage >= 100 ? "Congratulations! Goal achieved!" :
+                     progressPercentage >= 75 ? "Almost there! Keep it up!" :
+                     progressPercentage >= 50 ? "Great progress so far!" :
+                     progressPercentage >= 25 ? "Good start, stay consistent!" :
+                     "Just getting started, you got this!"}
+                  </ThemedText>
+                </View>
+              </View>
+
+              <View style={[styles.insightCardNew, { backgroundColor: isDark ? "#1F2937" : "#F8FAFC" }]}>
+                <View style={[styles.insightIconContainer, { backgroundColor: "#3B82F620" }]}>
+                  <IconSymbol name="clock" size={18} color="#3B82F6" />
+                </View>
+                <View style={styles.insightTextContainer}>
+                  <ThemedText style={styles.insightTitleNew}>Timeline</ThemedText>
+                  <ThemedText style={styles.insightContentNew}>
+                    {daysLeft > 0 ? `${daysLeft} days remaining` : "Past target date"}
+                  </ThemedText>
+                </View>
+              </View>
+            </View>
+
+            {/* Action Buttons */}
+            <View style={styles.actionsSection}>
+              <TouchableOpacity
+                style={[styles.primaryButton, { backgroundColor: "#3B82F6" }]}
+                onPress={() => {
+                  setShowDetailsModal(false);
+                  openUpdateModal(selectedGoal);
+                }}
+              >
+                <IconSymbol name="plus.circle" size={20} color="#FFFFFF" />
+                <ThemedText style={styles.primaryButtonText}>Update Progress</ThemedText>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.secondaryButton, {
+                  backgroundColor: isDark ? "#1F2937" : "#F3F4F6",
+                  borderColor: isDark ? "#374151" : "#D1D5DB"
+                }]}
+                onPress={() => {
+                  setShowDetailsModal(false);
+                  router.push("/chat");
+                }}
+              >
+                <IconSymbol name="sparkles" size={20} color="#F59E0B" />
+                <ThemedText style={[styles.secondaryButtonText, { color: isDark ? "#F3F4F6" : "#374151" }]}>
+                  Get AI Help
+                </ThemedText>
+              </TouchableOpacity>
+            </View>
+          </ScrollView>
+        </View>
+      </Modal>
+    );
+  };
+
   return (
     <SafeAreaView
       style={[
@@ -921,6 +1093,7 @@ export default function GoalsScreen() {
 
       <CreateGoalModal />
       <UpdateProgressModal />
+      <GoalDetailsModal />
     </SafeAreaView>
   );
 }
@@ -1327,5 +1500,178 @@ const styles = StyleSheet.create({
   previewValue: {
     fontSize: 24,
     fontWeight: "700",
+  },
+  // Goal Details Modal Styles - New Clean Design
+  detailsModalContainer: {
+    flex: 1,
+  },
+  detailsHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+  },
+  headerButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  headerTitle: {
+    fontSize: 18,
+    fontWeight: "600",
+  },
+  detailsContent: {
+    flex: 1,
+  },
+  heroSection: {
+    paddingHorizontal: 20,
+    paddingVertical: 32,
+    alignItems: "center",
+  },
+  heroContent: {
+    alignItems: "center",
+  },
+  heroTitle: {
+    fontSize: 28,
+    fontWeight: "700",
+    textAlign: "center",
+    marginBottom: 8,
+  },
+  heroSubtitle: {
+    fontSize: 16,
+    opacity: 0.6,
+    textAlign: "center",
+    marginBottom: 32,
+  },
+  progressSection: {
+    alignItems: "center",
+  },
+  progressCircle: {
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    borderWidth: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    position: "relative",
+  },
+  progressCircleInner: {
+    position: "absolute",
+    width: 104,
+    height: 104,
+    borderRadius: 52,
+    top: 8,
+    left: 8,
+  },
+  progressCircleCenter: {
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 1,
+  },
+  progressPercentage: {
+    fontSize: 24,
+    fontWeight: "700",
+  },
+  progressLabel: {
+    fontSize: 12,
+    opacity: 0.6,
+    marginTop: 2,
+  },
+  statsSection: {
+    paddingHorizontal: 20,
+    marginBottom: 32,
+    gap: 12,
+  },
+  statCardLarge: {
+    padding: 20,
+    borderRadius: 16,
+    alignItems: "center",
+  },
+  statCardTitle: {
+    fontSize: 14,
+    fontWeight: "600",
+    opacity: 0.6,
+    marginBottom: 8,
+  },
+  statCardValue: {
+    fontSize: 24,
+    fontWeight: "700",
+  },
+  insightsSection: {
+    paddingHorizontal: 20,
+    marginBottom: 32,
+  },
+  sectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 20,
+  },
+  sectionTitle: {
+    fontSize: 20,
+    fontWeight: "700",
+    marginLeft: 8,
+  },
+  insightCardNew: {
+    flexDirection: "row",
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
+    alignItems: "center",
+  },
+  insightIconContainer: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 16,
+  },
+  insightTextContainer: {
+    flex: 1,
+  },
+  insightTitleNew: {
+    fontSize: 16,
+    fontWeight: "600",
+    marginBottom: 4,
+  },
+  insightContentNew: {
+    fontSize: 14,
+    opacity: 0.7,
+    lineHeight: 18,
+  },
+  actionsSection: {
+    paddingHorizontal: 20,
+    paddingBottom: 40,
+    gap: 12,
+  },
+  primaryButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 16,
+    borderRadius: 12,
+    gap: 8,
+  },
+  primaryButtonText: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontWeight: "600",
+  },
+  secondaryButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 8,
+  },
+  secondaryButtonText: {
+    fontSize: 16,
+    fontWeight: "600",
   },
 });
