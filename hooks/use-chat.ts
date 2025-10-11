@@ -181,7 +181,7 @@ export function useChat(conversationId?: string) {
     const messages: LanguageModelV2Prompt = [
       { role: "user", content: [{ type: "text", text: "I love red cars." }] },
     ];
-    await addMemories(messages, { user_id: "mohanad-123" });
+    // await addMemories(messages, { user_id: "mohanad-123" });
 
     if (!convId) {
       // Create new conversation if none exists
