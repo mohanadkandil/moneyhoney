@@ -1,5 +1,11 @@
 import React from "react";
-import { KeyboardAvoidingView, Platform, StyleSheet } from "react-native";
+import {
+  KeyboardAvoidingView,
+  Platform,
+  StyleSheet,
+  TouchableOpacity,
+  Text,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ChatHeader } from "@/components/chat/chat-header";
 import { MessageList } from "@/components/chat/message-list";
@@ -15,7 +21,13 @@ export interface Message {
 }
 
 export default function ChatScreen() {
-  const { messages, sendMessage, isLoading } = useChat();
+  const {
+    messages,
+    sendMessage,
+    isLoading,
+    saveCurrentAIMessages,
+    resetDatabase,
+  } = useChat();
 
   return (
     <SafeAreaView style={styles.container}>
@@ -25,6 +37,18 @@ export default function ChatScreen() {
         style={styles.keyboardView}
       >
         <MessageList messages={messages} isLoading={isLoading} />
+        {/* <TouchableOpacity
+          style={styles.debugButton}
+          onPress={saveCurrentAIMessages}
+        >
+          <Text style={styles.debugButtonText}>Save AI Messages (Debug)</Text>
+        </TouchableOpacity> */}
+        {/* <TouchableOpacity
+          style={[styles.debugButton, { backgroundColor: "#9333EA" }]}
+          onPress={resetDatabase}
+        >
+          <Text style={styles.debugButtonText}>Reset Database</Text>
+        </TouchableOpacity> */}
         <MessageInput onSendMessage={sendMessage} isLoading={isLoading} />
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -38,5 +62,16 @@ const styles = StyleSheet.create({
   },
   keyboardView: {
     flex: 1,
+  },
+  debugButton: {
+    backgroundColor: "#FF6B6B",
+    padding: 12,
+    margin: 16,
+    borderRadius: 8,
+    alignItems: "center",
+  },
+  debugButtonText: {
+    color: "#FFFFFF",
+    fontWeight: "bold",
   },
 });
