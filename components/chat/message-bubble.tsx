@@ -1,8 +1,8 @@
 import React from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { IconSymbol } from "@/components/ui/icon-symbol";
-import { Message } from "@/app/(tabs)/chat";
 import { Response } from "@/components/ai-elements/response";
+import { Message } from "@/app/(tabs)/chat";
 
 const colors = {
   primary: "#1E40AF",
@@ -81,11 +81,13 @@ export function MessageBubble({
                 color={colors.accent}
               />
               <Text style={styles.messageTypeText}>
-                {message.type?.charAt(0).toUpperCase() + message.type?.slice(1)}
+                {message.type
+                  ? message.type.charAt(0).toUpperCase() + message.type.slice(1)
+                  : ""}
               </Text>
             </View>
           )}
-          <Text style={styles.aiText}>{message.text}</Text>
+          <Response>{message.text}</Response>
         </View>
         {isLast && (
           <Text style={styles.aiTimestamp}>

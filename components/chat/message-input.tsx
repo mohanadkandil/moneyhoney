@@ -45,7 +45,7 @@ export function MessageInput({ onSendMessage, isLoading }: MessageInputProps) {
             style={styles.quickActionButton}
             onPress={() => setMessage(action.prompt)}
           >
-            <IconSymbol name={action.icon} size={16} color={action.color} />
+            <IconSymbol name={action.icon as any} size={16} color={action.color} />
             <Text style={styles.quickActionText}>{action.label}</Text>
           </TouchableOpacity>
         ))}
