@@ -1,11 +1,16 @@
 import { openai } from '@ai-sdk/openai';
+import { createMem0 } from '@mem0/vercel-ai-provider';
 import { streamText, UIMessage, convertToModelMessages } from 'ai';
 
 export async function POST(req: Request) {
   const { messages }: { messages: UIMessage[] } = await req.json();
+  const mem0 = createMem0();
+  
 
   const result = streamText({
-    model: openai('gpt-4o'),
+    model: mem0("gpt-4o", {
+      user_id: "mohanad-123",
+  }),
     system: `You are a highly knowledgeable personal finance AI assistant with expertise in comprehensive financial planning. Your specialties include:
 
     🏦 **Core Financial Services:**

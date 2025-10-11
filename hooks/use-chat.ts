@@ -5,6 +5,8 @@ import { generateAPIUrl } from '@/utils';
 import { Message } from '@/app/(tabs)/chat';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { database, ChatMessage, Conversation } from '@/lib/database';
+import { addMemories } from '@mem0/vercel-ai-provider';
+import { LanguageModelV2Prompt } from "@ai-sdk/provider";
 
 export function useChat(conversationId?: string) {
   const [currentConversationId, setCurrentConversationId] = useState<string | null>(conversationId || null);
@@ -176,6 +178,10 @@ export function useChat(conversationId?: string) {
     console.log('sendMessage called with:', text);
     let convId = currentConversationId;
     console.log('Current conversation ID:', convId);
+    const messages: LanguageModelV2Prompt = [
+      { role: "user", content: [{ type: "text", text: "I love red cars." }] },
+    ];
+    await addMemories(messages, { user_id: "mohanad-123" });
 
     if (!convId) {
       // Create new conversation if none exists
