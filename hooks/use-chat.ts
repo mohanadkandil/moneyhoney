@@ -7,12 +7,15 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { database, ChatMessage, Conversation } from '@/lib/database';
 import { addMemories } from '@mem0/vercel-ai-provider';
 import { LanguageModelV2Prompt } from "@ai-sdk/provider";
+import { useGoalsStore } from '@/lib/store/goalsStore';
 
 export function useChat(conversationId?: string) {
   const [currentConversationId, setCurrentConversationId] = useState<string | null>(conversationId || null);
   const [storedMessages, setStoredMessages] = useState<Message[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const currentConversationIdRef = useRef<string | null>(null);
+  const addGoalToStore = useGoalsStore(state => state.addGoal);
+  const existingGoals = useGoalsStore(state => state.goals);
 
   // Keep ref in sync with state
   useEffect(() => {
@@ -26,28 +29,72 @@ export function useChat(conversationId?: string) {
     }),
     onError: error => console.error(error, 'ERROR'),
     onFinish: async (result) => {
-      console.log('onFinish called with result:', result);
       const convId = currentConversationIdRef.current;
-      console.log('Current conversation ID in onFinish:', convId);
-
-      // Extract the actual message from the result object
       const message = result.message;
-      console.log('Extracted message:', message);
+
+
+      if (result.messages) {
+        result.messages.forEach((msg: any) => {
+          if (msg.role === 'assistant' && msg.parts) {
+            const toolParts = msg.parts.filter((part: any) =>
+              part.type === 'dynamic-tool' && part.toolName === 'addGoal'
+            );
+
+            toolParts.forEach((toolPart: any) => {
+              try {
+                if (toolPart.output?.status === 'ok' && toolPart.output?.goal) {
+                  const goalData = toolPart.output.goal;
+
+                  // Check if this goal already exists in the store (by title)
+                  const goalExists = existingGoals?.some(existingGoal =>
+                    existingGoal.title.toLowerCase() === goalData.title.toLowerCase()
+                  ) || false;
+
+                  if (goalExists) {
+                    return;
+                  }
+
+                  console.warn('🎯 Adding new goal to store:', goalData.title);
+                  addGoalToStore({
+                    title: goalData.title,
+                    notes: goalData.notes,
+                    dueDate: goalData.dueDate,
+                    priority: goalData.priority,
+                    targetAmount: goalData.targetAmount,
+                    currentAmount: goalData.currentAmount,
+                    category: goalData.category
+                  });
+
+                  console.warn('✅ Goal added successfully!');
+                }
+              } catch (error) {
+                console.error('Error processing goal:', error);
+                // Fallback: add goal anyway if duplicate check fails
+                if (toolPart.output?.status === 'ok' && toolPart.output?.goal) {
+                  const goalData = toolPart.output.goal;
+                  console.warn('🎯 Adding goal (fallback):', goalData.title);
+                  addGoalToStore({
+                    title: goalData.title,
+                    notes: goalData.notes,
+                    dueDate: goalData.dueDate,
+                    priority: goalData.priority,
+                    targetAmount: goalData.targetAmount,
+                    currentAmount: goalData.currentAmount,
+                    category: goalData.category
+                  });
+                }
+              }
+            });
+          }
+        });
+      }
 
       if (convId && message && message.role === 'assistant') {
-        console.log('Saving AI response from onFinish...');
         try {
           await saveMessageToStorage(message, convId);
-          console.log('AI response saved successfully via onFinish');
         } catch (error) {
           console.error('Failed to save AI response from onFinish:', error);
         }
-      } else {
-        console.log('Cannot save - missing convId or not assistant message:', {
-          convId,
-          hasMessage: !!message,
-          role: message?.role
-        });
       }
     }
   });
@@ -67,7 +114,6 @@ export function useChat(conversationId?: string) {
   // Reload messages after AI response is saved (triggered by status change to awaiting_message)
   useEffect(() => {
     if (status === 'awaiting_message' && currentConversationId) {
-      console.log('AI response complete, reloading messages...');
       loadConversationMessages(currentConversationId);
     }
   }, [status, currentConversationId]);
@@ -97,9 +143,7 @@ export function useChat(conversationId?: string) {
 
   const loadConversationMessages = async (convId: string) => {
     try {
-      console.log('Loading messages for conversation:', convId);
       const chatMessages = await database.getMessages(convId);
-      console.log('Loaded chat messages from DB:', chatMessages.length);
 
       const convertedMessages: Message[] = chatMessages.map(msg => ({
         id: msg.id,
@@ -108,12 +152,6 @@ export function useChat(conversationId?: string) {
         timestamp: new Date(msg.timestamp),
         type: detectMessageType(msg.content)
       }));
-
-      console.log('Converted messages:', convertedMessages.map(m => ({
-        id: m.id,
-        isUser: m.isUser,
-        text: m.text.substring(0, 50) + '...'
-      })));
 
       setStoredMessages(convertedMessages);
     } catch (error) {
@@ -125,13 +163,6 @@ export function useChat(conversationId?: string) {
     try {
       // Extract text content from different possible formats
       let textContent = '';
-
-      console.log('Processing message for storage:', {
-        hasContent: !!message.content,
-        hasParts: !!message.parts,
-        partsLength: message.parts?.length,
-        parts: message.parts
-      });
 
       if (message.content) {
         textContent = message.content;
@@ -145,16 +176,8 @@ export function useChat(conversationId?: string) {
       }
 
       if (!textContent || textContent.trim() === '') {
-        console.log('Skipping empty message - no content found. Raw message:', message);
         return;
       }
-
-      console.log('Saving message to storage:', {
-        role: message.role,
-        content: textContent.substring(0, 100) + (textContent.length > 100 ? '...' : ''),
-        contentLength: textContent.length,
-        convId
-      });
 
       const savedMessage = await database.saveMessage({
         conversationId: convId,
@@ -162,8 +185,6 @@ export function useChat(conversationId?: string) {
         content: textContent,
         timestamp: Date.now()
       });
-
-      console.log('Message saved with ID:', savedMessage.id);
 
       // Refresh conversations list to update last message
       const updatedConversations = await database.getConversations();
@@ -175,35 +196,34 @@ export function useChat(conversationId?: string) {
   };
 
   const sendMessage = useCallback(async (text: string) => {
-    console.log('sendMessage called with:', text);
     let convId = currentConversationId;
     console.log('Current conversation ID:', convId);
     const messages: LanguageModelV2Prompt = [
-      { role: "user", content: [{ type: "text", text: "I love red cars." }] },
+      { role: "user", content: [{ type: "text", text }] },
     ];
-    // await addMemories(messages, { user_id: "mohanad-123" });
 
     if (!convId) {
       // Create new conversation if none exists
-      console.log('Creating new conversation...');
       const newConversation = await database.createConversation();
       convId = newConversation.id;
       setCurrentConversationId(convId);
       setConversations(prev => [newConversation, ...prev]);
-      console.log('Created new conversation with ID:', convId);
     }
 
     // Send to AI first - this will add the user message to aiMessages immediately
-    console.log('Sending message to AI...');
     aiSendMessage({ text });
 
     // Save user message to database in the background (don't block the UI)
-    console.log('Saving user message in background...');
-    saveMessageToStorage({ role: 'user', content: text }, convId).then(() => {
-      console.log('User message saved to database');
-    }).catch(error => {
+    saveMessageToStorage({ role: 'user', content: text }, convId).catch(error => {
       console.error('Failed to save user message:', error);
     });
+
+    // Add memories for context
+    try {
+      await addMemories(messages, { user_id: "mohanad-123", mem0ApiKey: "m0-64oGK82vUykymK6JBbezT67rIfB75GFy3sHy6lbc" });
+    } catch (error) {
+      console.error('Failed to add memories:', error);
+    }
   }, [currentConversationId, aiSendMessage]);
 
   const createNewConversation = useCallback(async (title?: string) => {
@@ -245,10 +265,16 @@ export function useChat(conversationId?: string) {
 
   // Combine stored messages with current AI messages
   const currentAIMessages = aiMessages.map((msg) => {
-    const textContent = msg.parts
-      ?.filter(part => part.type === 'text')
-      ?.map(part => part.text)
-      ?.join('') || '';
+    let textContent = '';
+
+    if (msg.content) {
+      textContent = msg.content;
+    } else if (msg.parts && Array.isArray(msg.parts)) {
+      textContent = msg.parts
+        .filter(part => part.type === 'text')
+        .map(part => part.text)
+        .join('');
+    }
 
     return {
       id: msg.id,
@@ -259,16 +285,6 @@ export function useChat(conversationId?: string) {
     };
   });
 
-  console.log('Current AI messages:', currentAIMessages.length, currentAIMessages.map(m => ({
-    id: m.id,
-    isUser: m.isUser,
-    text: m.text.substring(0, 30) + '...'
-  })));
-  console.log('Stored messages:', storedMessages.length, storedMessages.map(m => ({
-    id: m.id,
-    isUser: m.isUser,
-    text: m.text.substring(0, 30) + '...'
-  })));
 
   // Combine all messages - prioritize real-time messages from current session
   const allMessages: Message[] = [];
@@ -278,16 +294,25 @@ export function useChat(conversationId?: string) {
 
   // Add current session messages that aren't already stored
   currentAIMessages.forEach(aiMsg => {
-    const isDuplicate = storedMessages.some(storedMsg =>
-      storedMsg.text.trim() === aiMsg.text.trim() && storedMsg.isUser === aiMsg.isUser
-    );
+    // Skip empty messages
+    if (!aiMsg.text || aiMsg.text.trim() === '') {
+      return;
+    }
+
+    const isDuplicate = storedMessages.some(storedMsg => {
+      const contentMatch = storedMsg.text.trim() === aiMsg.text.trim();
+      const roleMatch = storedMsg.isUser === aiMsg.isUser;
+
+      if (aiMsg.isUser) {
+        const timeDiff = Math.abs(aiMsg.timestamp.getTime() - storedMsg.timestamp.getTime());
+        const isRecent = timeDiff < 5000; // 5 seconds
+        return contentMatch && roleMatch && isRecent;
+      }
+
+      return contentMatch && roleMatch;
+    });
 
     if (!isDuplicate) {
-      console.log('Adding current message to display:', {
-        id: aiMsg.id,
-        isUser: aiMsg.isUser,
-        text: aiMsg.text.substring(0, 50) + '...'
-      });
       allMessages.push(aiMsg);
     }
   });
@@ -295,11 +320,6 @@ export function useChat(conversationId?: string) {
   // Sort by timestamp to maintain chronological order
   allMessages.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
 
-  console.log('Final combined messages:', allMessages.length, allMessages.map(m => ({
-    id: m.id,
-    isUser: m.isUser,
-    text: m.text.substring(0, 30) + '...'
-  })));
 
   // Add welcome message if no messages exist
   const messages: Message[] = allMessages.length === 0 ? [
@@ -326,7 +346,6 @@ export function useChat(conversationId?: string) {
 
   const resetDatabase = useCallback(async () => {
     try {
-      console.log('Resetting database...');
       await database.resetDatabase();
 
       // Reset all state
@@ -338,8 +357,6 @@ export function useChat(conversationId?: string) {
       const newConversation = await database.createConversation('New Chat');
       setCurrentConversationId(newConversation.id);
       setConversations([newConversation]);
-
-      console.log('Database reset complete, created new conversation');
     } catch (error) {
       console.error('Failed to reset database:', error);
     }
