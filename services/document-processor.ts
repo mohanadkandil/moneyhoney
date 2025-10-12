@@ -1,5 +1,5 @@
 import { convertExcelToText, isExcelFile } from './excel-to-text';
-import { extractTextWithOCR, extractTextFromTextFile } from './gemini-ocr';
+import { extractTextFromTextFile, extractTextWithOCR } from './gemini-ocr';
 
 export interface ProcessedDocument {
   success: boolean;
@@ -66,13 +66,41 @@ export async function processDocument(
           reader.readAsDataURL(blob);
         });
       } else {
-        // Native platform
-        console.log('Reading file from native filesystem...');
-        const FileSystem = require('expo-file-system');
-        base64Data = await FileSystem.readAsStringAsync(fileUri, {
-          encoding: 'base64',
-        });
-        console.log('Base64 length after read:', base64Data.length, 'chars');
+        // Native platform - Use new File API (Expo SDK 54+)
+        console.log('Reading file from native filesystem using new File API...');
+
+        // ✅ NEW API: Import File class from expo-file-system (not /legacy)
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { File } = require('expo-file-system');
+
+        try {
+          // Create File object from URI
+          const file = new File(fileUri);
+
+          // Read file as ArrayBuffer (works for all file types: PDF, images, etc.)
+          const arrayBuffer = await file.arrayBuffer();
+
+          // Convert ArrayBuffer to base64 string
+          const bytes = new Uint8Array(arrayBuffer);
+          let binary = '';
+          for (let i = 0; i < bytes.byteLength; i++) {
+            binary += String.fromCharCode(bytes[i]);
+          }
+          base64Data = btoa(binary);
+
+          console.log('✅ New File API success, base64 length:', base64Data.length, 'chars');
+        } catch (newApiError) {
+          console.warn('⚠️ New File API failed, falling back to legacy API:', newApiError);
+
+          // 🔄 FALLBACK: Use legacy API if new API fails
+          // Import from expo-file-system/legacy to avoid deprecation warning
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          const FileSystemLegacy = require('expo-file-system/legacy');
+          base64Data = await FileSystemLegacy.readAsStringAsync(fileUri, {
+            encoding: 'base64',
+          });
+          console.log('✅ Legacy API fallback successful, base64 length:', base64Data.length, 'chars');
+        }
       }
 
       console.log('📊 Total base64 to decode:', base64Data.length, 'characters');

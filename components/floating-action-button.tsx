@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View,
   TouchableOpacity,
@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
+import { Colors } from '@/constants/Colors';
 
 interface FABProps {
   onConnectBank?: () => void;
@@ -17,28 +18,59 @@ interface FABProps {
 
 export function FloatingActionButton({ onConnectBank, onUploadDocument }: FABProps) {
   const [isExpanded, setIsExpanded] = useState(false);
-  const [rotateAnim] = useState(new Animated.Value(0));
-  const [menuAnim] = useState(new Animated.Value(0));
+  const [isPressed, setIsPressed] = useState(false);
+  const rotateAnim = useRef(new Animated.Value(0)).current;
+  const menuAnim = useRef(new Animated.Value(0)).current;
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+  const scrimAnim = useRef(new Animated.Value(0)).current;
 
   const toggleMenu = () => {
     const toValue = isExpanded ? 0 : 1;
 
     Animated.parallel([
+      // Rotate "+" to "×" (45deg rotation)
       Animated.spring(rotateAnim, {
         toValue,
         useNativeDriver: true,
         tension: 50,
         friction: 7,
       }),
+      // Menu slide up animation
       Animated.spring(menuAnim, {
         toValue,
         useNativeDriver: true,
         tension: 50,
         friction: 7,
       }),
+      // Scrim fade in/out
+      Animated.timing(scrimAnim, {
+        toValue,
+        duration: 200,
+        useNativeDriver: true,
+      }),
     ]).start();
 
     setIsExpanded(!isExpanded);
+  };
+
+  const handlePressIn = () => {
+    setIsPressed(true);
+    Animated.spring(scaleAnim, {
+      toValue: 0.96,
+      useNativeDriver: true,
+      tension: 300,
+      friction: 10,
+    }).start();
+  };
+
+  const handlePressOut = () => {
+    setIsPressed(false);
+    Animated.spring(scaleAnim, {
+      toValue: 1,
+      useNativeDriver: true,
+      tension: 300,
+      friction: 10,
+    }).start();
   };
 
   const handleUploadDocument = async () => {
@@ -62,14 +94,15 @@ export function FloatingActionButton({ onConnectBank, onUploadDocument }: FABPro
     toggleMenu();
   };
 
+  // Rotate "+" to "×" (45deg rotation transforms + into ×)
   const rotation = rotateAnim.interpolate({
     inputRange: [0, 1],
     outputRange: ['0deg', '45deg'],
   });
 
-  const menuScale = menuAnim.interpolate({
+  const menuTranslateY = menuAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [0, 1],
+    outputRange: [20, 0],
   });
 
   const menuOpacity = menuAnim.interpolate({
@@ -79,7 +112,20 @@ export function FloatingActionButton({ onConnectBank, onUploadDocument }: FABPro
 
   return (
     <>
-      {/* Backdrop */}
+      {/* Scrim Overlay */}
+      {isExpanded && (
+        <Animated.View
+          style={[
+            styles.scrim,
+            {
+              opacity: scrimAnim,
+            },
+          ]}
+          pointerEvents="none"
+        />
+      )}
+
+      {/* Backdrop for closing menu */}
       {isExpanded && (
         <TouchableOpacity
           style={styles.backdrop}
@@ -95,31 +141,31 @@ export function FloatingActionButton({ onConnectBank, onUploadDocument }: FABPro
             style={[
               styles.menuContainer,
               {
-                transform: [{ scale: menuScale }],
+                transform: [{ translateY: menuTranslateY }],
                 opacity: menuOpacity,
               },
             ]}
           >
             {/* Connect Bank Option */}
             <TouchableOpacity
-              style={styles.menuItem}
+              style={[styles.menuItem, styles.menuItemHover]}
               onPress={handleConnectBank}
-              activeOpacity={0.8}
+              activeOpacity={0.9}
             >
-              <View style={styles.menuIconContainer}>
-                <Ionicons name="business" size={24} color="#805AD5" />
+              <View style={[styles.menuIconBubble, { backgroundColor: '#06B6D4' }]}>
+                <Ionicons name="business" size={18} color="#FFFFFF" />
               </View>
               <Text style={styles.menuLabel}>Connect Bank</Text>
             </TouchableOpacity>
 
             {/* Upload Document Option */}
             <TouchableOpacity
-              style={[styles.menuItem, styles.menuItemSpacing]}
+              style={[styles.menuItem, styles.menuItemSpacing, styles.menuItemHover]}
               onPress={handleUploadDocument}
-              activeOpacity={0.8}
+              activeOpacity={0.9}
             >
-              <View style={styles.menuIconContainer}>
-                <Ionicons name="document-text" size={24} color="#4FFFB0" />
+              <View style={[styles.menuIconBubble, { backgroundColor: '#10B981' }]}>
+                <Ionicons name="document-text" size={18} color="#FFFFFF" />
               </View>
               <Text style={styles.menuLabel}>Upload Document</Text>
             </TouchableOpacity>
@@ -128,12 +174,24 @@ export function FloatingActionButton({ onConnectBank, onUploadDocument }: FABPro
 
         {/* Main FAB Button */}
         <TouchableOpacity
-          style={styles.fab}
+          style={[
+            styles.fab,
+            isPressed && styles.fabPressed,
+          ]}
           onPress={toggleMenu}
-          activeOpacity={0.8}
+          onPressIn={handlePressIn}
+          onPressOut={handlePressOut}
+          activeOpacity={1}
         >
-          <Animated.View style={{ transform: [{ rotate: rotation }] }}>
-            <Ionicons name="add" size={32} color="#1A1A1A" />
+          <Animated.View
+            style={{
+              transform: [
+                { rotate: rotation },
+                { scale: scaleAnim },
+              ],
+            }}
+          >
+            <Ionicons name="add" size={24} color="#FFFFFF" />
           </Animated.View>
         </TouchableOpacity>
       </View>
@@ -142,70 +200,92 @@ export function FloatingActionButton({ onConnectBank, onUploadDocument }: FABPro
 }
 
 const styles = StyleSheet.create({
+  // Scrim overlay (dim background)
+  scrim: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(20, 16, 32, 0.25)',
+    zIndex: 997,
+  },
+  // Backdrop for closing menu
   backdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(107, 70, 193, 0.2)',
+    backgroundColor: 'transparent',
     zIndex: 998,
   },
+  // Container positioned at bottom-right
   container: {
     position: 'absolute',
-    bottom: Platform.select({ web: 30, default: 90 }),
-    right: 20,
+    bottom: Platform.select({ web: 16, default: 90 }),
+    right: 16,
     alignItems: 'flex-end',
     zIndex: 999,
   },
+  // Menu container
   menuContainer: {
-    marginBottom: 20,
+    marginBottom: 16,
     alignItems: 'flex-end',
+    gap: 12,
   },
+  // Menu item styling
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(249, 247, 255, 0.95)',
-    borderRadius: 24,
-    paddingVertical: 14,
-    paddingHorizontal: 20,
-    shadowColor: '#6B46C1',
-    shadowOffset: {
-      width: 0,
-      height: 6,
-    },
-    shadowOpacity: 0.25,
-    shadowRadius: 12,
-    elevation: 8,
-  },
-  menuItemSpacing: {
-    marginTop: 14,
-  },
-  menuIconContainer: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 14,
-  },
-  menuLabel: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#1A1A1A',
-    letterSpacing: -0.3,
-  },
-  fab: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    backgroundColor: '#4FFFB0',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#4FFFB0',
+    height: 48,
+    paddingHorizontal: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12, // rounded-xl
+    borderWidth: 1,
+    borderColor: 'rgba(124, 58, 237, 0.10)',
+    shadowColor: 'rgba(17, 12, 34, 0.08)',
     shadowOffset: {
       width: 0,
       height: 8,
     },
-    shadowOpacity: 0.4,
-    shadowRadius: 16,
+    shadowOpacity: 1,
+    shadowRadius: 24,
+    elevation: 8,
+  },
+  menuItemHover: {
+    // Hover state can be handled with activeOpacity
+  },
+  menuItemSpacing: {
+    // Gap is handled by menuContainer gap property
+  },
+  // Icon bubble (32px circle)
+  menuIconBubble: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  // Menu label typography
+  menuLabel: {
+    fontSize: 15,
+    fontWeight: '500',
+    color: Colors.text.primary,
+    letterSpacing: -0.2,
+  },
+  // FAB button (56px)
+  fab: {
+    width: 56,
+    height: 56,
+    borderRadius: 9999, // Full radius
+    backgroundColor: Colors.primary[500], // #7C3AED
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: 'rgba(124, 58, 237, 0.35)',
+    shadowOffset: {
+      width: 0,
+      height: 10,
+    },
+    shadowOpacity: 1,
+    shadowRadius: 24,
     elevation: 12,
+  },
+  // FAB pressed state (hover color)
+  fabPressed: {
+    backgroundColor: Colors.primary[600], // #6D28D9
   },
 });

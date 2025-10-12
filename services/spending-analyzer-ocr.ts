@@ -1,259 +1,314 @@
 import { createOpenAI } from '@ai-sdk/openai';
-import { generateObject } from 'ai';
-import { z } from 'zod';
+import { generateText } from 'ai';
+import { getCategoryColor } from '@/constants/Colors';
 
-const OPENAI_API_KEY = process.env.EXPO_PUBLIC_OPENAI_API_KEY || '';
-
-if (!OPENAI_API_KEY) {
-  console.warn('OpenAI API key not found. Please set EXPO_PUBLIC_OPENAI_API_KEY in .env');
+export interface SpendingCategory {
+  category: string;
+  amount: number;
+  color: string;
+  percentage: number;
 }
 
-// Initialize OpenAI
-const openai = createOpenAI({
-  apiKey: OPENAI_API_KEY,
-});
+export interface SpendingBreakdown {
+  categories: SpendingCategory[];
+  totalSpent: number;
+  summary: string;
+  insights?: string;
+}
 
-// Define the schema for spending categories
-const SpendingCategorySchema = z.object({
-  category: z.string().describe('The spending category name (e.g., Food, Transportation, Entertainment)'),
-  amount: z.number().describe('The total amount spent in this category'),
-  color: z.string().describe('Hex color code for this category'),
-  percentage: z.number().describe('Percentage of total spending'),
-});
+interface MonthlyData {
+  month: string;
+  totalSpent: number;
+  budget: number;
+  categories: SpendingCategory[];
+}
 
-const SpendingBreakdownSchema = z.object({
-  categories: z.array(SpendingCategorySchema).describe('Array of spending categories with amounts'),
-  totalSpent: z.number().describe('Total amount spent across all categories'),
-  summary: z.string().describe('Brief summary of spending patterns'),
-});
-
-export type SpendingCategory = z.infer<typeof SpendingCategorySchema>;
-export type SpendingBreakdown = z.infer<typeof SpendingBreakdownSchema>;
+// Store historical data for insights generation
+const monthlyHistory: MonthlyData[] = [];
 
 /**
- * Analyze extracted document text to categorize spending
+ * Generate AI insights with historical context
+ */
+async function generateInsightsWithHistory(
+  currentMonth: Date,
+  currentData: MonthlyData
+): Promise<string | undefined> {
+  try {
+    const OPENAI_API_KEY = process.env.EXPO_PUBLIC_OPENAI_API_KEY || '';
+
+    if (!OPENAI_API_KEY) {
+      console.log('OpenAI API key not found, skipping insights generation');
+      return undefined;
+    }
+
+    const openai = createOpenAI({
+      apiKey: OPENAI_API_KEY,
+    });
+
+    console.log('🤖 Generating AI insights with historical context...');
+
+    // Build historical data string
+    const historicalData = monthlyHistory
+      .map(data => {
+        const categoryList = data.categories
+          .map(cat => `  - ${cat.category}: €${cat.amount.toFixed(2)} (${cat.percentage.toFixed(1)}%)`)
+          .join('\n');
+
+        return `Month: ${data.month}
+Total Spent: €${data.totalSpent.toFixed(2)}
+Budget: €${data.budget}
+Categories:
+${categoryList}`;
+      })
+      .join('\n\n---\n\n');
+
+    const monthName = currentMonth.toLocaleString('default', { month: 'long', year: 'numeric' });
+
+    const prompt = `
+You are a high-energy, sharp-tongued financial analyst with a modern, emoji-friendly tone. You analyze spending with personality — confident, observant, and occasionally humorous, but not trying too hard to be funny. Use emojis naturally to emphasize points (up to 6 emojis if they genuinely add flair).
+
+Output Style:
+- **3 to 6 bullet points**
+- Fast, sharp observations — like commentary, not paragraphs.
+- Mix real financial insight with occasional playful attitude.
+- Not every bullet needs humor, but energy should stay high.
+- Only make jokes when they fit — no forced punchlines.
+- Bullet points can include emojis anywhere if it boosts tone 😎💸
+
+Content Requirements:
+- Compare this month (${monthName}) to previous months using ${historicalData} to detect patterns or changes.
+- Mention biggest spending area and whether it's consistent or spiking.
+- Call out any repeating habits (e.g., endless micro-transactions, recurring merchants like Amazon, coffee, Klarna, etc.).
+- Highlight one or two smart behaviors or improvements if they exist.
+- Give 1 quick actionable nudge if needed (but keep it light, not lecture-y).
+
+Tone:
+- Modern, confident, hype energy.
+- Examples of allowed style:
+  • "Transport costs dropped — staying in is the new self-care 🚪"
+  • "Amazon hits again... at this point it's basically rent."
+  • "Food spending steady — carbs remain undefeated 🍞"
+- Absolutely no intros like "Here is your analysis" and no conclusions like "Hope this helps."
+- Just bullet points. Clean. Energetic.
+
+Input data:
+${historicalData}
+
+Output:
+Only bullet points according to the rules above for month ${monthName}.
+`;
+
+    const result = await generateText({
+      model: openai('gpt-4o-mini'),
+      prompt: prompt,
+    });
+
+    console.log('✅ AI insights generated');
+    return result.text;
+  } catch (error) {
+    console.error('Error generating AI insights:', error);
+    return undefined;
+  }
+}
+
+/**
+ * Analyze extracted document text to categorize spending (local calculation)
  */
 export async function analyzeSpendingFromText(
   documentText: string,
   startDate?: Date,
-  endDate?: Date
+  endDate?: Date,
+  budget: number = 1500,
+  generateInsights: boolean = false
 ): Promise<{ success: boolean; breakdown?: SpendingBreakdown; error?: string }> {
   try {
-    console.log('=== Analyzing Spending with AI ===');
+    console.log('=== Analyzing Spending Locally ===');
     if (startDate && endDate) {
-      console.log('Date range:', startDate.toISOString(), 'to', endDate.toISOString());
+      console.log('Date range:', startDate.toLocaleString(), 'to', endDate.toLocaleString());
     }
 
-    if (!OPENAI_API_KEY) {
-      throw new Error('OpenAI API key is not configured');
-    }
+    // Format dates in local timezone (not UTC) to match transaction data
+    const formatLocalDate = (date: Date): string => {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, '0');
+      const d = String(date.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    };
 
-    // Build AI prompt with date filtering if provided
-    let aiPrompt = `You are analyzing financial transactions. Follow these steps:
+    const startStr = startDate ? formatLocalDate(startDate) : '';
+    const endStr = endDate ? formatLocalDate(endDate) : '';
 
-STEP 1 - IDENTIFY EXPENSES:
-- Look at each transaction line
-- Only count NEGATIVE amounts as expenses (positive = income, ignore these)
-- Convert negative amounts to positive numbers (e.g., "-30.93" becomes 30.93)
-- Sum ALL expense amounts to get totalSpent
+    console.log('=== Processing Transactions ===');
+    console.log('Start date:', startStr);
+    console.log('End date:', endStr);
 
-STEP 2 - CATEGORIZE:
-- Group expenses into categories: Housing, Food & Dining, Transportation, Shopping, Entertainment, Subscriptions, Insurance, Healthcare, Utilities, etc.
-- Sum the amounts for each category
-- Verify: sum of all category amounts MUST equal totalSpent
-
-STEP 3 - CALCULATE PERCENTAGES:
-- For each category: percentage = (category amount / totalSpent) × 100
-- Verify: percentages must sum to 100%
-
-STEP 4 - ASSIGN COLORS:
-- Use ONLY these colors (one per category, all different): #9F7AEA, #8B5CF6, #7C3AED, #6D28D9, #805AD5, #6B46C1, #667EEA, #5B7CD1, #8FA9D6, #A78BFA, #C4B5FD, #DDD6FE
-
-STEP 5 - WRITE SUMMARY:
-- Brief 1-2 sentence summary of spending patterns
-
-Transaction data format:
-Date | Description | Amount | Balance
-
-IMPORTANT: Return actual data values, not a schema definition.`;
-
-    if (startDate && endDate) {
-      // Format dates in local timezone (not UTC) to match transaction data
-      const formatLocalDate = (date: Date): string => {
-        const y = date.getFullYear();
-        const m = String(date.getMonth() + 1).padStart(2, '0');
-        const d = String(date.getDate()).padStart(2, '0');
-        return `${y}-${m}-${d}`;
-      };
-
-      const startStr = formatLocalDate(startDate);
-      const endStr = formatLocalDate(endDate);
-
-      console.log('=== Date Range for ChatGPT ===');
-      console.log('Start date:', startStr, '(first day of month at 00:00:00)');
-      console.log('End date:', endStr, '(last day of month at 23:59:59)');
-      console.log('Start date (Local):', startDate.toLocaleString());
-      console.log('End date (Local):', endDate.toLocaleString());
-
-      aiPrompt += `\n\nCRITICAL INSTRUCTION: Only analyze transactions with dates from ${startStr} to ${endStr} (INCLUSIVE on both ends). Completely ignore and exclude any transactions with dates outside this date range. Check the date of each transaction carefully and filter out any that don't fall within this period.`;
-    }
-
-    aiPrompt += `
-
-Transaction data:
-${documentText}`;
-
-    // Log what we're sending to ChatGPT
-    console.log('=== Data Being Sent to ChatGPT ===');
-    console.log('Total text length:', documentText.length, 'characters');
     const lines = documentText.split('\n');
     console.log('Total lines:', lines.length);
-    console.log('First 5 lines:');
-    lines.slice(0, 5).forEach((line, idx) => console.log(`  ${idx}: ${line}`));
-    console.log('Last 5 lines:');
-    lines.slice(-5).forEach((line, idx) => console.log(`  ${lines.length - 5 + idx}: ${line}`));
 
-    // Count transactions by month and check if date range has data
-    const monthCounts: { [key: string]: number } = {};
-    let transactionsInRange = 0;
+    // Parse transactions from Gemini output
+    // Format: Date | Description | Amount | Balance | Suggested_Category
+    const categoryTotals: { [category: string]: number } = {};
+    let totalSpent = 0;
+    let transactionsProcessed = 0;
+    let transactionsSkipped = 0;
 
     for (const line of lines) {
-      const dateMatch = line.match(/^(\d{4}-\d{2}-\d{2})/);
-      if (dateMatch) {
-        const dateStr = dateMatch[1];
-        const yearMonth = dateStr.substring(0, 7);
-        monthCounts[yearMonth] = (monthCounts[yearMonth] || 0) + 1;
+      // Skip header row
+      if (line.includes('Date | Description') || !line.trim()) {
+        continue;
+      }
 
-        // Check if this transaction is in the requested date range
-        if (startDate && endDate) {
-          const formatLocalDate = (date: Date): string => {
-            const y = date.getFullYear();
-            const m = String(date.getMonth() + 1).padStart(2, '0');
-            const d = String(date.getDate()).padStart(2, '0');
-            return `${y}-${m}-${d}`;
-          };
-          const startStr = formatLocalDate(startDate);
-          const endStr = formatLocalDate(endDate);
+      // Parse line
+      const parts = line.split('|').map(p => p.trim());
+      if (parts.length < 5) {
+        continue; // Skip malformed lines
+      }
 
-          if (dateStr >= startStr && dateStr <= endStr) {
-            transactionsInRange++;
-          }
+      const dateStr = parts[0];
+      const amount = parseFloat(parts[2]);
+      const category = parts[4];
+
+      // Filter by date range if provided
+      if (startDate && endDate) {
+        if (dateStr < startStr || dateStr > endStr) {
+          transactionsSkipped++;
+          continue;
         }
+      }
+
+      // Only count negative amounts (expenses)
+      if (amount < 0) {
+        const expenseAmount = Math.abs(amount);
+
+        // Group by category
+        if (!categoryTotals[category]) {
+          categoryTotals[category] = 0;
+        }
+        categoryTotals[category] += expenseAmount;
+        totalSpent += expenseAmount;
+        transactionsProcessed++;
       }
     }
 
-    console.log('Transactions by month:', monthCounts);
+    console.log('Transactions processed:', transactionsProcessed);
+    console.log('Transactions skipped (out of range):', transactionsSkipped);
+    console.log('Total spent:', totalSpent.toFixed(2));
+    console.log('Categories found:', Object.keys(categoryTotals).length);
 
-    if (startDate && endDate) {
-      console.log(`⚠️ Transactions in requested date range: ${transactionsInRange}`);
-
-      if (transactionsInRange === 0) {
-        console.error('❌ NO TRANSACTIONS found in the requested date range!');
-        console.error('Available months:', Object.keys(monthCounts).join(', '));
-        return {
-          success: false,
-          error: `No transactions found in the requested date range. Available months: ${Object.keys(monthCounts).join(', ')}`,
-        };
-      }
-    }
-
-    aiPrompt += `
-
-Important:
-- Use common spending categories
-- ONLY use colors from this gradient palette (desaturated purple/blue tones):
-  * #9F7AEA (light purple)
-  * #8B5CF6 (medium purple)
-  * #7C3AED (vivid purple)
-  * #6D28D9 (deep purple)
-  * #805AD5 (purple)
-  * #6B46C1 (dark purple)
-  * #667EEA (periwinkle)
-  * #5B7CD1 (blue-purple)
-  * #8FA9D6 (soft blue)
-  * #A78BFA (lavender)
-  * #C4B5FD (pale lavender)
-  * #DDD6FE (very pale lavender)
-- Each category should have a DIFFERENT color from the palette
-- Percentages should add up to 100%
-- Be specific about the spending patterns in the summary
-- Focus on negative amounts as expenses
-- Ignore positive amounts unless they are refunds
-- Use the absolute value of negative amounts for spending calculations`;
-
-    // Use OpenAI to analyze the text and extract spending categories
-    try {
-      console.log('🤖 Calling GPT-4o model...');
-
-      const result = await generateObject({
-        model: openai('gpt-4o'),
-        schema: SpendingBreakdownSchema,
-        prompt: aiPrompt,
-      });
-
-      console.log('✅ Analysis complete');
-
-      // Log the model's reasoning process if available
-      if (result.response) {
-        console.log('=== MODEL REASONING PROCESS ===');
-
-        // Log usage information
-        if (result.usage) {
-          console.log('Token usage:', result.usage);
-        }
-
-        // Try to access reasoning tokens (o1 models provide this)
-        const response = result.response as any;
-        if (response.messages) {
-          console.log('Messages:', response.messages);
-        }
-
-        // Log raw response data
-        console.log('Raw response data:', JSON.stringify(result.response, null, 2));
-      }
-
-      console.log('=== FINAL RESULT ===');
-      console.log('Categories found:', result.object.categories.length);
-      console.log('Total spent:', result.object.totalSpent);
-
-      // Log each category breakdown
-      console.log('Category breakdown:');
-      result.object.categories.forEach(cat => {
-        console.log(`  - ${cat.category}: €${cat.amount.toFixed(2)} (${cat.percentage.toFixed(2)}%)`);
-      });
-
-      // Verify totals
-      const sumOfCategories = result.object.categories.reduce((sum, cat) => sum + cat.amount, 0);
-      const sumOfPercentages = result.object.categories.reduce((sum, cat) => sum + cat.percentage, 0);
-      console.log('Verification:');
-      console.log(`  - Sum of category amounts: €${sumOfCategories.toFixed(2)}`);
-      console.log(`  - Reported totalSpent: €${result.object.totalSpent.toFixed(2)}`);
-      console.log(`  - Difference: €${Math.abs(sumOfCategories - result.object.totalSpent).toFixed(2)}`);
-      console.log(`  - Sum of percentages: ${sumOfPercentages.toFixed(2)}%`);
-
-      // Verify the result is valid
-      if (!result.object.categories || !Array.isArray(result.object.categories)) {
-        throw new Error('Invalid response: categories is not an array');
-      }
-
-      if (typeof result.object.totalSpent !== 'number') {
-        throw new Error('Invalid response: totalSpent is not a number');
-      }
-
-      return {
-        success: true,
-        breakdown: result.object,
-      };
-    } catch (apiError: any) {
-      console.error('GPT-4o API error:', apiError);
-      console.error('Error details:', apiError.message);
-
-      // Return a more helpful error message
+    if (transactionsProcessed === 0) {
       return {
         success: false,
-        error: `AI analysis failed: ${apiError.message}. This might be due to API rate limits or data format issues.`,
+        error: 'No transactions found in the specified date range',
       };
     }
+
+    // Sort categories by amount (highest first)
+    const sortedCategories = Object.entries(categoryTotals)
+      .map(([category, amount]) => ({ category, amount }))
+      .sort((a, b) => b.amount - a.amount);
+
+    console.log('All categories sorted by amount:');
+    sortedCategories.forEach(cat => {
+      console.log(`  - ${cat.category}: ${cat.amount.toFixed(2)}`);
+    });
+
+    // Take top 5 and group the rest as Misc
+    const top5 = sortedCategories.slice(0, 5);
+    const rest = sortedCategories.slice(5);
+
+    const miscAmount = rest.reduce((sum, cat) => sum + cat.amount, 0);
+
+    console.log('📊 Grouping categories:');
+    console.log('Top 5:', top5.map(c => c.category).join(', '));
+    console.log('Grouped into Misc:', rest.map(c => `${c.category} ($${c.amount.toFixed(0)})`).join(', '));
+    console.log(`Total Misc: $${miscAmount.toFixed(2)}`);
+
+    // Build final categories array with percentages
+    const categories: SpendingCategory[] = [];
+
+    top5.forEach((cat) => {
+      const percentage = (cat.amount / totalSpent) * 100;
+      categories.push({
+        category: cat.category,
+        amount: cat.amount,
+        color: getCategoryColor(cat.category),
+        percentage: percentage,
+      });
+    });
+
+    // Add Misc if there are more than 5 categories
+    if (rest.length > 0) {
+      const miscPercentage = (miscAmount / totalSpent) * 100;
+      categories.push({
+        category: 'Misc',
+        amount: miscAmount,
+        color: getCategoryColor('Misc'),
+        percentage: miscPercentage,
+      });
+    }
+
+    // Generate summary
+    const topCategory = categories[0];
+    const summary = categories.length > 1
+      ? `Spent €${totalSpent.toFixed(2)} across ${categories.length} categories. Top spending: ${topCategory.category} (€${topCategory.amount.toFixed(2)}).`
+      : `Spent €${totalSpent.toFixed(2)} on ${topCategory.category}.`;
+
+    console.log('=== FINAL RESULT ===');
+    console.log('Categories:', categories.length);
+    console.log('Total spent:', totalSpent.toFixed(2));
+    console.log('Category breakdown:');
+    categories.forEach(cat => {
+      console.log(`  - ${cat.category}: €${cat.amount.toFixed(2)} (${cat.percentage.toFixed(1)}%)`);
+    });
+
+    // Store current month's data in history
+    if (startDate) {
+      const monthName = startDate.toLocaleString('default', { month: 'long', year: 'numeric' });
+      const monthData: MonthlyData = {
+        month: monthName,
+        totalSpent: totalSpent,
+        budget: budget,
+        categories: categories,
+      };
+
+      // Check if this month already exists in history
+      const existingIndex = monthlyHistory.findIndex(m => m.month === monthName);
+      if (existingIndex >= 0) {
+        // Update existing entry
+        monthlyHistory[existingIndex] = monthData;
+      } else {
+        // Add new entry in chronological order
+        monthlyHistory.push(monthData);
+        monthlyHistory.sort((a, b) => {
+          const dateA = new Date(a.month);
+          const dateB = new Date(b.month);
+          return dateA.getTime() - dateB.getTime();
+        });
+      }
+
+      console.log('📊 Historical data now contains', monthlyHistory.length, 'months');
+    }
+
+    // Generate insights if requested
+    let insights: string | undefined = undefined;
+    if (generateInsights && startDate) {
+      insights = await generateInsightsWithHistory(startDate, {
+        month: startDate.toLocaleString('default', { month: 'long', year: 'numeric' }),
+        totalSpent: totalSpent,
+        budget: budget,
+        categories: categories,
+      });
+    }
+
+    return {
+      success: true,
+      breakdown: {
+        categories: categories,
+        totalSpent: totalSpent,
+        summary: summary,
+        insights: insights,
+      },
+    };
   } catch (error) {
     console.error('Error analyzing spending:', error);
     return {

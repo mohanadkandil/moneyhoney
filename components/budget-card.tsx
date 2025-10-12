@@ -1,7 +1,12 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
+import { View, Text, StyleSheet } from 'react-native';
+import { GestureDetector, Gesture } from 'react-native-gesture-handler';
+import Animated, { runOnJS } from 'react-native-reanimated';
+import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Circle, Defs, RadialGradient, Stop, G } from 'react-native-svg';
 import type { SpendingCategory } from '@/services/spending-analyzer-ocr';
+import { formatAmount, formatCurrencyNoDecimals, formatPercentage } from '@/utils/format';
+import { Colors, getCategoryColor } from '@/constants/Colors';
 
 interface BudgetCardProps {
   totalBudget?: number;
@@ -34,54 +39,85 @@ export function BudgetCard({
   const remainingPercentage = totalBudget > 0 ? (remainingBudget / totalBudget) * 100 : 100;
   const spentPercentage = totalBudget > 0 ? (spentAmount / totalBudget) * 100 : 0;
 
+  // Swipe gesture for month navigation
+  const handleSwipeRight = () => {
+    console.log('Swiped right - going to previous month');
+    onPreviousMonth?.();
+  };
+
+  const handleSwipeLeft = () => {
+    console.log('Swiped left - going to next month');
+    onNextMonth?.();
+  };
+
+  const swipeGesture = Gesture.Pan()
+    .activeOffsetX([-10, 10]) // Start gesture when moved 10px horizontally
+    .failOffsetY([-20, 20]) // Cancel if moved more than 20px vertically
+    .onEnd((event) => {
+      'worklet';
+      const SWIPE_THRESHOLD = 30; // Lower threshold for easier swipes
+
+      // Swipe right (go to previous month)
+      if (event.translationX > SWIPE_THRESHOLD && canGoPrevious && !isAnalyzing) {
+        runOnJS(handleSwipeRight)();
+      }
+      // Swipe left (go to next month)
+      else if (event.translationX < -SWIPE_THRESHOLD && canGoNext && !isAnalyzing) {
+        runOnJS(handleSwipeLeft)();
+      }
+    });
+
   // Process categories: show top 5 and group rest as "Misc"
   const processedCategories = React.useMemo(() => {
-    // Vibrant color palette for top 5 categories
-    const categoryColors = [
-      '#8B5CF6', // Vibrant purple
-      '#3B82F6', // Bright blue
-      '#10B981', // Emerald green
-      '#F59E0B', // Amber orange
-      '#EF4444', // Coral red
-    ];
-
     if (categories.length <= 5) {
-      // Assign colors to each category
-      return categories.map((cat, index) => ({
+      // Assign colors to each category based on category name
+      return categories.map((cat) => ({
         ...cat,
-        color: categoryColors[index] || cat.color,
+        color: getCategoryColor(cat.category),
       }));
     }
 
-    // Sort by amount (highest first)
-    const sorted = [...categories].sort((a, b) => b.amount - a.amount);
+    // Sort by amount (highest first), excluding any existing "Misc" category
+    const nonMiscCategories = categories.filter(cat => cat.category !== 'Misc');
+    const existingMisc = categories.find(cat => cat.category === 'Misc');
+    const sorted = [...nonMiscCategories].sort((a, b) => b.amount - a.amount);
 
-    // Take top 5 and assign distinct colors
-    const top5 = sorted.slice(0, 5).map((cat, index) => ({
+    // Take top 5 and assign colors based on category names
+    const top5 = sorted.slice(0, 5).map((cat) => ({
       ...cat,
-      color: categoryColors[index],
+      color: getCategoryColor(cat.category),
     }));
 
-    // Sum the rest into Misc
+    // Sum the rest into Misc (including any existing Misc from analyzer)
     const misc = sorted.slice(5);
-    const miscAmount = misc.reduce((sum, cat) => sum + cat.amount, 0);
-    const miscPercentage = misc.reduce((sum, cat) => sum + cat.percentage, 0);
+    let miscAmount = misc.reduce((sum, cat) => sum + cat.amount, 0);
+    let miscPercentage = misc.reduce((sum, cat) => sum + cat.percentage, 0);
+
+    // Add existing Misc if present
+    if (existingMisc) {
+      miscAmount += existingMisc.amount;
+      miscPercentage += existingMisc.percentage;
+    }
 
     console.log('📊 Grouping categories:');
     console.log('Top 5:', top5.map(c => c.category).join(', '));
-    console.log('Grouped into Misc:', misc.map(c => `${c.category} ($${c.amount.toFixed(0)})`).join(', '));
-    console.log(`Total Misc: $${miscAmount.toFixed(2)} (${miscPercentage.toFixed(1)}%)`);
+    console.log('Grouped into Misc:', misc.map(c => `${c.category} (€${c.amount.toFixed(0)})`).join(', '));
+    console.log(`Total Misc: €${miscAmount.toFixed(2)} (${miscPercentage.toFixed(1)}%)`);
 
-    // Add Misc category with gray color
-    return [
-      ...top5,
-      {
-        category: 'Misc',
-        amount: miscAmount,
-        color: '#9CA3AF', // Neutral gray
-        percentage: miscPercentage,
-      }
-    ];
+    // Only add Misc if there are items to group
+    if (miscAmount > 0) {
+      return [
+        ...top5,
+        {
+          category: 'Misc',
+          amount: miscAmount,
+          color: getCategoryColor('Misc'),
+          percentage: miscPercentage,
+        }
+      ];
+    }
+
+    return top5;
   }, [categories]);
 
   return (
@@ -94,54 +130,44 @@ export function BudgetCard({
             {selectedMonth.toLocaleString('default', { month: 'long', year: 'numeric' })}
           </Text>
         )}
-        <View style={styles.chartWithArrows}>
-          {/* Left Arrow */}
-          <TouchableOpacity
-            onPress={onPreviousMonth}
-            style={[
-              styles.arrowButton,
-              (!canGoPrevious || isAnalyzing) && styles.arrowButtonDisabled
-            ]}
-            disabled={!canGoPrevious || isAnalyzing}
-          >
-            <Text style={[
-              styles.arrowText,
-              (!canGoPrevious || isAnalyzing) && styles.arrowTextDisabled
-            ]}>←</Text>
-          </TouchableOpacity>
 
-          {/* Donut Chart */}
-          <DonutChart
-            size={240}
-            remainingAmount={remainingBudget}
-            spentAmount={spentAmount}
-            totalBudget={totalBudget}
-            remainingPercentage={remainingPercentage}
-            categories={processedCategories}
-            isDataReady={isDataReady}
-          />
-
-          {/* Right Arrow */}
-          <TouchableOpacity
-            onPress={onNextMonth}
-            style={[
-              styles.arrowButton,
-              (!canGoNext || isAnalyzing) && styles.arrowButtonDisabled
-            ]}
-            disabled={!canGoNext || isAnalyzing}
-          >
-            <Text style={[
-              styles.arrowText,
-              (!canGoNext || isAnalyzing) && styles.arrowTextDisabled
-            ]}>→</Text>
-          </TouchableOpacity>
-        </View>
+        {/* Donut Chart with Swipe Gesture - Full Width */}
+        <GestureDetector gesture={swipeGesture}>
+          <Animated.View style={styles.chartSwipeArea}>
+            {/* Radial Gradient Background */}
+            <View style={styles.chartGradientContainer}>
+              <LinearGradient
+                colors={['#FFFFFF', '#F5F3FF']}
+                start={{ x: 0.5, y: 0.5 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.chartGradient}
+              />
+              <DonutChart
+                size={220} // Increased from 200 since arrows are removed
+                remainingAmount={remainingBudget}
+                spentAmount={spentAmount}
+                totalBudget={totalBudget}
+                remainingPercentage={remainingPercentage}
+                categories={processedCategories}
+                isDataReady={isDataReady}
+              />
+            </View>
+            {/* Swipe Hint - Show subtle indicators */}
+            {isDataReady && (
+              <View style={styles.swipeHintContainer}>
+                <Text style={styles.swipeHint}>
+                  {canGoPrevious && '‹ '}Swipe to navigate{canGoNext && ' ›'}
+                </Text>
+              </View>
+            )}
+          </Animated.View>
+        </GestureDetector>
       </View>
 
       {/* Categories Breakdown - Only show if data available */}
       {isDataReady && processedCategories.length > 0 && (
         <View style={styles.categoriesSection}>
-          <Text style={styles.categoriesTitle}>Spending Criteria</Text>
+          <Text style={styles.categoriesTitle}>Spending Breakdown</Text>
           <View style={styles.categoriesList}>
             {processedCategories.map((category, index) => (
                 <View key={index} style={styles.categoryItem}>
@@ -151,8 +177,8 @@ export function BudgetCard({
                       <Text style={styles.categoryName}>{category.category}</Text>
                     </View>
                     <View style={styles.categoryAmountContainer}>
-                      <Text style={styles.categoryPercentage}>{category.percentage.toFixed(1)}%</Text>
-                      <Text style={styles.categoryAmount}>${category.amount.toFixed(0)}</Text>
+                      <Text style={styles.categoryPercentage}>{formatPercentage(category.percentage)}</Text>
+                      <Text style={styles.categoryAmount}>{formatAmount(category.amount)}</Text>
                     </View>
                   </View>
                   <View style={styles.categoryBar}>
@@ -204,20 +230,6 @@ function DonutChart({
     const segments = [];
 
     if (isDataReady && categories.length > 0 && spentAmount > 0) {
-      // Background glow layer (subtle purple aura)
-      segments.push(
-        <Circle
-          key="glow-bg"
-          cx={center}
-          cy={center}
-          r={radius + 6}
-          stroke="rgba(139, 92, 246, 0.1)"
-          strokeWidth={strokeWidth + 8}
-          fill="none"
-          opacity={0.5}
-        />
-      );
-
       // Background circle for complete ring
       segments.push(
         <Circle
@@ -225,7 +237,7 @@ function DonutChart({
           cx={center}
           cy={center}
           r={radius}
-          stroke="rgba(159, 122, 234, 0.2)"
+          stroke={`${Colors.primary[400]}1A`} // Very subtle background
           strokeWidth={strokeWidth}
           fill="none"
         />
@@ -250,26 +262,7 @@ function DonutChart({
             strokeDasharray={`${segmentLength} ${circumference - segmentLength}`}
             strokeDashoffset={circumference / 4 - cumulativeOffset}
             strokeLinecap="butt"
-            opacity={0.9}
-            rotation="-90"
-            origin={`${center}, ${center}`}
-          />
-        );
-
-        // Glow effect for each segment
-        segments.push(
-          <Circle
-            key={`category-glow-${index}`}
-            cx={center}
-            cy={center}
-            r={radius + 3}
-            stroke={category.color}
-            strokeWidth={8}
-            fill="none"
-            strokeDasharray={`${segmentLength} ${circumference - segmentLength}`}
-            strokeDashoffset={circumference / 4 - cumulativeOffset}
-            strokeLinecap="butt"
-            opacity={0.2}
+            opacity={1}
             rotation="-90"
             origin={`${center}, ${center}`}
           />
@@ -285,7 +278,7 @@ function DonutChart({
           cx={center}
           cy={center}
           r={radius}
-          stroke="rgba(139, 92, 246, 0.15)"
+          stroke={`${Colors.primary[400]}26`} // 15% opacity
           strokeWidth={strokeWidth}
           fill="none"
           opacity={0.5}
@@ -299,12 +292,21 @@ function DonutChart({
   return (
     <View style={styles.donutChartWrapper}>
       <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-        {generateSegments()}
+        <Defs>
+          {/* Drop shadow filter */}
+          <RadialGradient id="donutShadow" cx="50%" cy="50%" r="50%">
+            <Stop offset="0%" stopColor="rgba(124, 58, 237, 0.25)" stopOpacity="0" />
+            <Stop offset="100%" stopColor="rgba(124, 58, 237, 0.25)" stopOpacity="1" />
+          </RadialGradient>
+        </Defs>
+        <G>
+          {generateSegments()}
+        </G>
       </Svg>
 
       {/* Center content */}
       <View style={styles.donutCenter}>
-        <Text style={styles.remainingAmount}>${spentAmount.toFixed(0)}</Text>
+        <Text style={styles.remainingAmount}>{spentAmount.toFixed(0)}€</Text>
         <Text style={styles.remainingLabel}>spent</Text>
       </View>
     </View>
@@ -313,28 +315,29 @@ function DonutChart({
 
 const styles = StyleSheet.create({
   container: {
-    padding: 20,
+    paddingHorizontal: 16, // Reduced from 20
+    paddingVertical: 0, // Remove vertical padding
     gap: 16,
   },
   chartContainer: {
-    backgroundColor: 'rgba(249, 247, 255, 0.6)',
-    borderRadius: 24,
-    padding: 28,
-    shadowColor: '#6B46C1',
+    backgroundColor: '#FBFAFF',
+    borderRadius: 16,
+    padding: 20,
+    shadowColor: 'rgba(17, 12, 34, 0.06)',
     shadowOffset: {
       width: 0,
-      height: 8,
+      height: 4,
     },
-    shadowOpacity: 0.12,
+    shadowOpacity: 1,
     shadowRadius: 16,
-    elevation: 8,
+    elevation: 4,
     alignItems: 'center',
   },
   chartTitle: {
-    fontSize: 20,
+    fontSize: 18, // Reduced from 20 for mobile
     fontWeight: '700',
-    color: '#1A1A1A',
-    marginBottom: 32,
+    color: Colors.text.primary,
+    marginBottom: 20, // Reduced from 32
     letterSpacing: -0.5,
   },
   donutChartWrapper: {
@@ -342,6 +345,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginVertical: 20,
+    shadowColor: 'rgba(124, 58, 237, 0.25)',
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 1,
+    shadowRadius: 12,
+    elevation: 6,
   },
   donutCenter: {
     position: 'absolute',
@@ -349,24 +360,25 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   remainingAmount: {
-    fontSize: 42,
-    fontWeight: '800',
-    color: '#1A1A1A',
-    marginBottom: 2,
-    letterSpacing: -1.8,
+    fontSize: 22,
+    fontWeight: '700',
+    color: '#231B32',
+    marginBottom: 4,
+    letterSpacing: -0.5,
+    fontVariant: ['tabular-nums'],
   },
   remainingLabel: {
-    fontSize: 13,
-    color: '#8E8E93',
-    fontWeight: '600',
+    fontSize: 14,
+    color: '#6B6480',
+    fontWeight: '500',
     textTransform: 'lowercase',
     letterSpacing: 0.3,
   },
   categoriesSection: {
-    backgroundColor: 'rgba(249, 247, 255, 0.6)',
-    borderRadius: 24,
-    padding: 28,
-    shadowColor: '#6B46C1',
+    backgroundColor: Colors.background.card,
+    borderRadius: 20, // Reduced from 24
+    padding: 20, // Reduced from 28 for mobile
+    shadowColor: Colors.primary[600],
     shadowOffset: {
       width: 0,
       height: 8,
@@ -376,17 +388,17 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   categoriesTitle: {
-    fontSize: 20,
+    fontSize: 18, // Reduced from 20 for mobile
     fontWeight: '700',
-    color: '#1A1A1A',
-    marginBottom: 28,
+    color: Colors.text.primary,
+    marginBottom: 20, // Reduced from 28
     letterSpacing: -0.5,
   },
   categoriesList: {
-    gap: 24,
+    gap: 18, // Reduced from 24 for mobile
   },
   categoryItem: {
-    gap: 12,
+    gap: 10, // Reduced from 12
   },
   categoryHeader: {
     flexDirection: 'row',
@@ -407,7 +419,7 @@ const styles = StyleSheet.create({
   categoryName: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#1A1A1A',
+    color: Colors.text.primary,
   },
   categoryAmountContainer: {
     flexDirection: 'row',
@@ -417,25 +429,27 @@ const styles = StyleSheet.create({
   categoryPercentage: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#6B46C1',
+    color: Colors.primary[600],
     letterSpacing: -0.3,
+    fontVariant: ['tabular-nums'],
   },
   categoryAmount: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#1A1A1A',
+    color: Colors.text.primary,
     letterSpacing: -0.8,
+    fontVariant: ['tabular-nums'],
   },
   categoryBar: {
     height: 6,
-    backgroundColor: 'rgba(159, 122, 234, 0.15)',
+    backgroundColor: `${Colors.primary[400]}26`, // 15% opacity
     borderRadius: 3,
     overflow: 'hidden',
   },
   categoryBarFill: {
     height: '100%',
     borderRadius: 3,
-    shadowColor: 'rgba(139, 92, 246, 0.5)',
+    shadowColor: `${Colors.primary[400]}80`, // 50% opacity
     shadowOffset: {
       width: 0,
       height: 0,
@@ -444,33 +458,41 @@ const styles = StyleSheet.create({
     shadowRadius: 3,
   },
   monthLabel: {
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: '500',
-    color: '#9CA3AF',
-    marginBottom: 16,
+    color: '#6B6480',
+    marginBottom: 20,
     letterSpacing: 0.2,
   },
-  chartWithArrows: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  chartSwipeArea: {
     width: '100%',
-    paddingHorizontal: 8,
+    minHeight: 280, // Ensure adequate swipe area
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 20,
   },
-  arrowButton: {
-    padding: 12,
-    borderRadius: 12,
-    backgroundColor: 'rgba(139, 92, 246, 0.1)',
+  chartGradientContainer: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  arrowButtonDisabled: {
-    backgroundColor: 'rgba(156, 163, 175, 0.05)',
+  chartGradient: {
+    position: 'absolute',
+    width: 260,
+    height: 260,
+    borderRadius: 130,
+    opacity: 0.8,
   },
-  arrowText: {
-    fontSize: 24,
-    fontWeight: '600',
-    color: '#8B5CF6',
+  swipeHintContainer: {
+    marginTop: 16,
+    paddingHorizontal: 20,
   },
-  arrowTextDisabled: {
-    color: '#D1D5DB',
+  swipeHint: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: Colors.text.muted,
+    textAlign: 'center',
+    opacity: 0.6,
+    letterSpacing: 0.3,
   },
 });

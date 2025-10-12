@@ -1,10 +1,12 @@
-import { useState, useEffect } from 'react';
-import { StyleSheet, View, Alert, ScrollView, Text, ActivityIndicator, TouchableOpacity } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { BudgetCard } from '@/components/budget-card';
 import { FloatingActionButton } from '@/components/floating-action-button';
 import { processDocument } from '@/services/document-processor';
-import { BudgetCard } from '@/components/budget-card';
 import { analyzeSpendingFromText, type SpendingCategory } from '@/services/spending-analyzer-ocr';
+import { formatCurrency, formatCurrencyParts } from '@/utils/format';
+import { Colors } from '@/constants/Colors';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View, TouchableOpacity } from 'react-native';
 
 export default function HomeScreen() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -16,10 +18,24 @@ export default function HomeScreen() {
   const [remainingBudget, setRemainingBudget] = useState(1500);
   const [daysUntilPaycheck, setDaysUntilPaycheck] = useState(0);
   const [extractedText, setExtractedText] = useState<string>('');
+  const [aiInsights, setAiInsights] = useState<{ [monthKey: string]: string }>({});
+
+  // Store all calculated data per month
+  const [monthlyData, setMonthlyData] = useState<{
+    [monthKey: string]: {
+      categories: SpendingCategory[];
+      totalSpent: number;
+      remainingBudget: number;
+      summary: string;
+    };
+  }>({});
 
   // Month navigation state
   const [selectedMonth, setSelectedMonth] = useState<Date>(new Date());
   const [availableMonths, setAvailableMonths] = useState<Date[]>([]);
+
+  // Insights UI state
+  const [isInsightsExpanded, setIsInsightsExpanded] = useState(false);
 
   // Calculate days until end of month (next paycheck)
   useEffect(() => {
@@ -77,7 +93,9 @@ export default function HomeScreen() {
       const analysisResult = await analyzeSpendingFromText(
         transactionText,
         startOfMonth,
-        endOfMonth
+        endOfMonth,
+        totalBudget,
+        true // generateInsights = true
       );
 
       setIsAnalyzing(false);
@@ -85,12 +103,38 @@ export default function HomeScreen() {
       if (analysisResult.success && analysisResult.breakdown) {
         const spent = analysisResult.breakdown.totalSpent;
         const remaining = totalBudget - spent;
+        const monthKey = `${month.getFullYear()}-${month.getMonth()}`;
 
-        setSpendingCategories(analysisResult.breakdown.categories);
-        setSpendingSummary(analysisResult.breakdown.summary);
-        setTotalSpent(spent);
-        setRemainingBudget(remaining);
-        setIsDataReady(true);
+        // Store data for this month
+        setMonthlyData(prev => ({
+          ...prev,
+          [monthKey]: {
+            categories: analysisResult.breakdown!.categories,
+            totalSpent: spent,
+            remainingBudget: remaining,
+            summary: analysisResult.breakdown!.summary,
+          },
+        }));
+
+        // Store insights if generated
+        if (analysisResult.breakdown?.insights) {
+          setAiInsights(prev => ({
+            ...prev,
+            [monthKey]: analysisResult.breakdown!.insights!,
+          }));
+        }
+
+        // Only update display state if this is the selected month
+        if (
+          month.getFullYear() === selectedMonth.getFullYear() &&
+          month.getMonth() === selectedMonth.getMonth()
+        ) {
+          setSpendingCategories(analysisResult.breakdown.categories);
+          setSpendingSummary(analysisResult.breakdown.summary);
+          setTotalSpent(spent);
+          setRemainingBudget(remaining);
+          setIsDataReady(true);
+        }
 
         console.log('✅ Month analysis complete:', {
           month: month.toLocaleString('default', { month: 'long', year: 'numeric' }),
@@ -112,9 +156,9 @@ export default function HomeScreen() {
 
     const newMonth = new Date(selectedMonth.getFullYear(), selectedMonth.getMonth() - 1, 1);
     setSelectedMonth(newMonth);
-    if (extractedText) {
-      analyzeMonthSpending(newMonth, extractedText);
-    }
+
+    // Update display with already calculated data
+    updateDisplayForMonth(newMonth);
   };
 
   // Navigate to next month
@@ -123,8 +167,24 @@ export default function HomeScreen() {
 
     const newMonth = new Date(selectedMonth.getFullYear(), selectedMonth.getMonth() + 1, 1);
     setSelectedMonth(newMonth);
-    if (extractedText) {
-      analyzeMonthSpending(newMonth, extractedText);
+
+    // Update display with already calculated data
+    updateDisplayForMonth(newMonth);
+  };
+
+  // Update display for a month (from cache)
+  const updateDisplayForMonth = (month: Date) => {
+    const monthKey = `${month.getFullYear()}-${month.getMonth()}`;
+    const data = monthlyData[monthKey];
+
+    if (data) {
+      console.log('Loading cached data for:', month.toLocaleString('default', { month: 'long', year: 'numeric' }));
+      setSpendingCategories(data.categories);
+      setSpendingSummary(data.summary);
+      setTotalSpent(data.totalSpent);
+      setRemainingBudget(data.remainingBudget);
+    } else {
+      console.warn('No cached data for:', month.toLocaleString('default', { month: 'long', year: 'numeric' }));
     }
   };
 
@@ -192,6 +252,41 @@ export default function HomeScreen() {
     return monthDates;
   };
 
+  // Get budget status color based on remaining balance
+  const getBudgetStatusColor = (): string => {
+    if (remainingBudget < 0) {
+      return Colors.semantic.danger; // Red - overspent
+    } else if (remainingBudget < totalBudget * 0.2) {
+      return Colors.semantic.warning; // Yellow/Amber - low balance (less than 20%)
+    } else {
+      return Colors.semantic.success; // Green - good balance
+    }
+  };
+
+  // Parse AI insights text into bullet points
+  const parseInsightsBullets = (insightsText: string): string[] => {
+    // Split by lines and filter for bullet points (starting with • or -)
+    const lines = insightsText.split('\n').filter(line => line.trim());
+    const bullets: string[] = [];
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      // Match lines starting with bullets (•, -, *, or numbers like 1.)
+      if (trimmed.match(/^[•\-*]/) || trimmed.match(/^\d+\./)) {
+        // Remove the bullet marker and trim
+        const cleaned = trimmed.replace(/^[•\-*]\s*/, '').replace(/^\d+\.\s*/, '').trim();
+        if (cleaned) {
+          bullets.push(cleaned);
+        }
+      } else if (trimmed && bullets.length === 0) {
+        // If no bullets found yet and line has content, treat entire text as bullets by sentence
+        bullets.push(trimmed);
+      }
+    }
+
+    return bullets.length > 0 ? bullets : [insightsText.trim()];
+  };
+
   const handleUploadDocument = async (file: any) => {
     try {
       console.log('Starting document processing with OCR...');
@@ -237,19 +332,28 @@ export default function HomeScreen() {
         m.toLocaleString('default', { month: 'long', year: 'numeric' })
       ));
 
-      // Step 3: Start with the most recent month from the extracted data
-      const monthToAnalyze = months.length > 0 ? months[months.length - 1] : new Date();
-      console.log('Starting with most recent month:', monthToAnalyze);
+      // Step 3: Analyze all months in chronological order (oldest first)
+      // This builds up historical context for AI insights
+      console.log('Analyzing all months chronologically for historical context...');
 
-      setSelectedMonth(monthToAnalyze);
+      for (const month of months) {
+        console.log('Analyzing month:', month.toLocaleString('default', { month: 'long', year: 'numeric' }));
+        await analyzeMonthSpending(month, processResult.text);
+      }
 
-      // Step 4: Analyze spending for the selected month
-      console.log('Analyzing spending for selected month with ChatGPT...');
-      await analyzeMonthSpending(monthToAnalyze, processResult.text);
+      // Step 4: Display the most recent month
+      const mostRecentMonth = months.length > 0 ? months[months.length - 1] : new Date();
+      console.log('Displaying most recent month:', mostRecentMonth);
+
+      setSelectedMonth(mostRecentMonth);
+      setIsDataReady(true);
+
+      // Update display with the most recent month's data
+      updateDisplayForMonth(mostRecentMonth);
 
       Alert.alert(
         'Analysis Complete!',
-        `Loaded ${months.length} months of data.\n\nCurrently showing: ${monthToAnalyze.toLocaleString('default', { month: 'long', year: 'numeric' })}\n\nUse the arrows to navigate between months.`
+        `Loaded ${months.length} months of data.\n\nCurrently showing: ${mostRecentMonth.toLocaleString('default', { month: 'long', year: 'numeric' })}\n\nUse the arrows to navigate between months.`
       );
     } catch (error: any) {
       console.error('Error in handleUploadDocument:', error);
@@ -292,7 +396,7 @@ export default function HomeScreen() {
 
         {/* Budget Display with Progress Bar */}
         <LinearGradient
-          colors={['#6B46C1', '#805AD5', '#9F7AEA']}
+          colors={['#7C3AED', '#8B5CF6']} // 135deg gradient
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.budgetSection}
@@ -300,8 +404,15 @@ export default function HomeScreen() {
           <View style={styles.budgetHeader}>
             <View style={styles.budgetInfo}>
               <Text style={styles.budgetLabel}>Available Balance</Text>
-              <Text style={styles.budgetAmount}>${remainingBudget.toFixed(2)}</Text>
-              <Text style={styles.budgetSubtext}>of ${totalBudget.toFixed(2)} monthly budget</Text>
+              <View style={styles.budgetAmountContainer}>
+                <Text style={styles.budgetCurrencySymbol}>
+                  {formatCurrencyParts(remainingBudget).symbol}
+                </Text>
+                <Text style={styles.budgetAmount}>
+                  {formatCurrencyParts(remainingBudget).amount}
+                </Text>
+              </View>
+              <Text style={styles.budgetSubtext}>of {formatCurrency(totalBudget)} monthly budget</Text>
             </View>
             <View style={styles.paycheckCounter}>
               <Text style={styles.paycheckText}>{daysUntilPaycheck}</Text>
@@ -314,12 +425,12 @@ export default function HomeScreen() {
             <View
               style={[
                 styles.progressBarFill,
-                { width: `${(totalSpent / totalBudget) * 100}%` }
+                { width: `${Math.min((totalSpent / totalBudget) * 100, 100)}%` }
               ]}
             />
           </View>
           <Text style={styles.progressText}>
-            ${totalSpent.toFixed(2)} spent this month
+            {formatCurrency(totalSpent)} spent this month
           </Text>
         </LinearGradient>
 
@@ -338,31 +449,52 @@ export default function HomeScreen() {
           isAnalyzing={isAnalyzing}
         />
 
-        {/* OCR Debug Data */}
-        {extractedText && (
-          <View style={styles.debugContainer}>
-            <Text style={styles.debugTitle}>Extracted Transactions</Text>
-            <Text style={styles.debugHelper}>
-              Format: Date | Description | Amount | Balance
-            </Text>
-            <ScrollView
-              style={styles.debugContent}
-              nestedScrollEnabled={true}
-              showsVerticalScrollIndicator={true}
-            >
-              <ScrollView horizontal showsHorizontalScrollIndicator={true}>
-                <Text style={styles.debugText}>
-                  {extractedText}
-                </Text>
-              </ScrollView>
-            </ScrollView>
-          </View>
-        )}
+        {/* AI Insights */}
+        {aiInsights[`${selectedMonth.getFullYear()}-${selectedMonth.getMonth()}`] && (() => {
+          const insightsText = aiInsights[`${selectedMonth.getFullYear()}-${selectedMonth.getMonth()}`];
+          const bullets = parseInsightsBullets(insightsText);
+          const shouldShowToggle = bullets.length > 4;
+          const displayBullets = isInsightsExpanded ? bullets : bullets.slice(0, 4);
+
+          return (
+            <View style={styles.insightsContainer}>
+              {/* Title with icon */}
+              <View style={styles.insightsHeader}>
+                <Text style={styles.insightsIcon}>💡</Text>
+                <Text style={styles.insightsTitle}>Spending Insights</Text>
+              </View>
+
+              {/* Bullet points */}
+              <View style={styles.insightsList}>
+                {displayBullets.map((bullet, index) => (
+                  <View key={index} style={styles.insightBulletContainer}>
+                    <Text style={styles.insightBullet}>•</Text>
+                    <Text style={styles.insightText}>{bullet}</Text>
+                  </View>
+                ))}
+              </View>
+
+              {/* Show more/less toggle */}
+              {shouldShowToggle && (
+                <TouchableOpacity
+                  style={styles.showMoreButton}
+                  onPress={() => setIsInsightsExpanded(!isInsightsExpanded)}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.showMoreText}>
+                    {isInsightsExpanded ? 'Show less' : `Show ${bullets.length - 4} more`}
+                  </Text>
+                  <Text style={styles.showMoreIcon}>{isInsightsExpanded ? '↑' : '↓'}</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          );
+        })()}
 
         {/* Loading Indicator */}
         {isAnalyzing && (
           <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color="#805AD5" />
+            <ActivityIndicator size="large" color={Colors.primary[500]} />
             <Text style={styles.loadingText}>Analyzing your spending...</Text>
           </View>
         )}
@@ -379,38 +511,38 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F9F7FF',
+    backgroundColor: Colors.background.main,
   },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
-    paddingTop: 60,
+    paddingTop: 50, // Reduced from 60
     paddingBottom: 100,
   },
   greetingContainer: {
-    marginHorizontal: 20,
-    marginBottom: 20,
+    marginHorizontal: 16, // Reduced from 20
+    marginBottom: 16, // Reduced from 20
   },
   greetingText: {
-    fontSize: 32,
+    fontSize: 28, // Reduced from 32 for mobile
     fontWeight: '800',
-    color: '#1A1A1A',
+    color: Colors.text.primary,
     letterSpacing: -1,
     marginBottom: 4,
   },
   greetingSubtext: {
-    fontSize: 15,
+    fontSize: 14, // Reduced from 15
     fontWeight: '500',
-    color: '#6B7280',
+    color: Colors.text.muted,
     letterSpacing: -0.2,
   },
   budgetSection: {
-    marginHorizontal: 20,
+    marginHorizontal: 16, // Reduced from 20
     marginBottom: 16,
-    padding: 28,
-    borderRadius: 24,
-    shadowColor: '#6B46C1',
+    padding: 20, // Reduced from 28 for mobile
+    borderRadius: 20, // Reduced from 24
+    shadowColor: Colors.primary[600],
     shadowOffset: {
       width: 0,
       height: 8,
@@ -423,7 +555,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 28,
+    marginBottom: 20, // Reduced from 28
   },
   budgetInfo: {
     flex: 1,
@@ -436,15 +568,29 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
     textTransform: 'uppercase',
   },
-  budgetAmount: {
-    fontSize: 56,
+  budgetAmountContainer: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    marginBottom: 6,
+  },
+  budgetCurrencySymbol: {
+    fontSize: 24,
     fontWeight: '800',
     color: '#FFFFFF',
-    marginBottom: 6,
-    letterSpacing: -2,
+    marginRight: 4,
     textShadowColor: 'rgba(0, 0, 0, 0.15)',
     textShadowOffset: { width: 0, height: 2 },
     textShadowRadius: 4,
+  },
+  budgetAmount: {
+    fontSize: 36,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -1.5,
+    textShadowColor: 'rgba(0, 0, 0, 0.15)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 4,
+    fontVariant: ['tabular-nums'],
   },
   budgetSubtext: {
     fontSize: 14,
@@ -452,51 +598,42 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   paycheckCounter: {
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    paddingVertical: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    paddingVertical: 8,
     paddingHorizontal: 16,
-    borderRadius: 14,
+    borderRadius: 16,
     alignItems: 'center',
     minWidth: 75,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.25)',
+    borderColor: 'rgba(255, 255, 255, 0.2)',
   },
   paycheckText: {
-    fontSize: 30,
-    fontWeight: '800',
+    fontSize: 24,
+    fontWeight: '600',
     color: '#FFFFFF',
     marginBottom: 2,
-    textShadowColor: 'rgba(0, 0, 0, 0.1)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
+    fontVariant: ['tabular-nums'],
   },
   paycheckLabel: {
     fontSize: 9,
     color: 'rgba(255, 255, 255, 0.85)',
-    fontWeight: '700',
+    fontWeight: '600',
     textAlign: 'center',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   progressBarContainer: {
     width: '100%',
-    height: 8,
+    height: 6,
     backgroundColor: 'rgba(255, 255, 255, 0.25)',
-    borderRadius: 4,
+    borderRadius: 9999, // Fully rounded
     overflow: 'hidden',
     marginBottom: 12,
   },
   progressBarFill: {
     height: '100%',
     backgroundColor: '#FFFFFF',
-    borderRadius: 4,
-    shadowColor: '#FFFFFF',
-    shadowOffset: {
-      width: 0,
-      height: 0,
-    },
-    shadowOpacity: 0.5,
-    shadowRadius: 4,
+    borderRadius: 9999, // Fully rounded
   },
   progressText: {
     fontSize: 13,
@@ -505,12 +642,12 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   loadingContainer: {
-    padding: 32,
+    padding: 24, // Reduced from 32
     alignItems: 'center',
-    backgroundColor: 'rgba(249, 247, 255, 0.6)',
-    margin: 20,
-    borderRadius: 24,
-    shadowColor: '#6B46C1',
+    backgroundColor: Colors.background.card,
+    margin: 16, // Reduced from 20
+    borderRadius: 20, // Reduced from 24
+    shadowColor: Colors.primary[600],
     shadowOffset: {
       width: 0,
       height: 8,
@@ -522,58 +659,87 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 16,
     fontSize: 16,
-    color: '#1A1A1A',
+    color: Colors.text.primary,
     fontWeight: '700',
     letterSpacing: -0.3,
   },
-  debugContainer: {
-    backgroundColor: 'rgba(249, 247, 255, 0.6)',
-    marginHorizontal: 20,
+  insightsContainer: {
+    backgroundColor: '#FFFFFF',
+    marginHorizontal: 16, // Reduced from 20
     marginBottom: 16,
-    padding: 20,
-    borderRadius: 24,
-    shadowColor: '#6B46C1',
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 20,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(124, 58, 237, 0.10)',
+    shadowColor: 'rgba(17, 12, 34, 0.08)',
     shadowOffset: {
       width: 0,
       height: 8,
     },
-    shadowOpacity: 0.12,
-    shadowRadius: 16,
+    shadowOpacity: 1,
+    shadowRadius: 24,
     elevation: 8,
   },
-  debugTitle: {
-    fontSize: 16,
+  insightsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 16,
+    gap: 8,
+  },
+  insightsIcon: {
+    fontSize: 18,
+    lineHeight: 18,
+  },
+  insightsTitle: {
+    fontSize: 18,
     fontWeight: '700',
-    color: '#1A1A1A',
-    marginBottom: 8,
-    letterSpacing: -0.5,
+    color: Colors.text.primary,
+    letterSpacing: -0.3,
   },
-  debugSubtitle: {
-    fontSize: 13,
+  insightsList: {
+    gap: 12,
+  },
+  insightBulletContainer: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  insightBullet: {
+    fontSize: 15,
+    lineHeight: 21.75, // 15px * 1.45
+    color: Colors.primary[500],
     fontWeight: '600',
-    color: '#666',
-    marginBottom: 8,
+    marginTop: 1,
   },
-  debugHelper: {
-    fontSize: 11,
-    fontWeight: '500',
-    color: '#999',
-    fontStyle: 'italic',
-    marginBottom: 12,
+  insightText: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '400',
+    color: Colors.text.primary,
+    lineHeight: 21.75, // 15px * 1.45
+    letterSpacing: -0.2,
   },
-  debugContent: {
-    maxHeight: 400,
-    minHeight: 200,
-    borderWidth: 1,
-    borderColor: '#E5E5E5',
-    borderRadius: 12,
-    padding: 12,
-    backgroundColor: '#FAFAFA',
+  showMoreButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    alignSelf: 'center',
   },
-  debugText: {
-    fontSize: 11,
-    color: '#2A2A2A',
-    fontFamily: 'monospace',
-    lineHeight: 20,
+  showMoreText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: Colors.primary[500],
+    letterSpacing: -0.2,
+  },
+  showMoreIcon: {
+    fontSize: 14,
+    color: Colors.primary[500],
+    fontWeight: '600',
   },
 });

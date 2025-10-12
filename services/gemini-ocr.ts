@@ -43,32 +43,53 @@ export async function extractTextWithOCR(
       },
     };
 
-    const prompt = `Extract all financial transactions from this document and format them in a structured way.
+    const prompt = `You are a financial data parser. Extract all transactions from the provided OCR text and output them in a precise structured format.
 
-For each transaction, extract:
-- Date: The transaction date (in YYYY-MM-DD format if possible)
-- Description: The merchant name or transaction description
-- Amount: The transaction amount (negative for expenses, positive for income)
-- Balance: The account balance after this transaction (if available)
+For each transaction, extract exactly:
 
-Format the output as a CSV-like structure with pipe separators:
-Date | Description | Amount | Balance
+- Date → Format as YYYY-MM-DD if possible. If not readable, keep original.
+- Description → Merchant or transaction name, concise but clear.
+- Amount → Use negative values for expenses and positive for income.
+- Balance → Account balance after transaction. If unavailable, put "N/A".
+- Suggested_Category → Choose exactly ONE from this controlled list:
 
-Example:
-2025-06-01 | Rewe Supermarket | -25.50 | 500.00
-2025-06-02 | Salary Payment | +2000.00 | 2500.00
-2025-06-03 | Amazon | -45.99 | 2454.01
+  • Housing & Rent
+  • Transfers & Debt Payments
+  • Food & Groceries
+  • Cafes & Fast Food
+  • Online Shopping & Retail
+  • Entertainment & Leisure
+  • Transport & Mobility
+  • Insurance & Bills
+  • Healthcare & Pharmacy
+  • Personal Care & Clothing
+  • Subscriptions & Digital Services
+  • Business & API SaaS
+  • Penalties / Late Fees
+  • Income
+  • Refunds / Peer Reimbursements
+  • Misc
 
-Instructions:
-- Include ALL transactions you can find
-- Use negative amounts for expenses/debits
-- Use positive amounts for income/credits
-- If a field is not available, use "N/A"
-- Keep descriptions concise but informative
-- Preserve the chronological order
-- Include the header row
+Output the transactions ONLY in this exact pipe-delimited format, including the header:
 
-Return ONLY the formatted transactions, no explanations or commentary.`;
+Date | Description | Amount | Balance | Suggested_Category
+
+Example rows (format reference only, do not repeat them in the output):
+2025-06-01 | Rewe Supermarket | -25.50 | 500.00 | Food & Groceries
+2025-06-02 | Salary Payment | +2000.00 | 2500.00 | Income
+2025-06-03 | Amazon | -45.99 | 2454.01 | Online Shopping & Retail
+2025-06-04 | Netflix | -12.99 | 2441.02 | Subscriptions & Digital Services
+
+Rules:
+- Preserve chronological order.
+- If a field is missing, write "N/A".
+- DO NOT add commentary, titles, or explanations — only output rows.
+- Never invent transactions; only use those detected.
+- Categorize based on clear merchant logic (e.g., Amazon = Online Shopping, Uber = Transport).
+- Use "Misc" only when no other category applies clearly.
+
+Begin output now:
+`;
 
     const result = await model.generateContent([prompt, imagePart]);
     const response = result.response;
@@ -116,8 +137,8 @@ export async function extractTextFromTextFile(base64Data: string): Promise<OCRRe
       console.log('Detected CSV format, reformatting...');
       console.log('CSV header:', lines[0]);
 
-      // Format as pipe-separated for consistency
-      const formattedLines = ['Date | Description | Amount | Balance'];
+      // Format as pipe-separated for consistency (without category initially)
+      const formattedLines = [];
       let processedCount = 0;
       let skippedCount = 0;
       let errorCount = 0;
@@ -147,7 +168,6 @@ export async function extractTextFromTextFile(base64Data: string): Promise<OCRRe
             const completedDate = fields[3]?.trim() || '';
             const description = fields[4]?.trim() || 'N/A';
             const amount = fields[5]?.trim() || 'N/A';
-            const state = fields[8]?.trim() || '';
             const balance = fields[9]?.trim() || 'N/A';
 
             // Use completed date if available, otherwise use started date
@@ -192,47 +212,87 @@ export async function extractTextFromTextFile(base64Data: string): Promise<OCRRe
       console.log('- Lines with errors:', errorCount);
       console.log('- Total formatted lines:', formattedLines.length);
 
-      // Log details about formattedLines array before joining
-      console.log('About to join', formattedLines.length, 'lines into final text');
-      console.log('First line in array:', formattedLines[0]);
-      console.log('Last line in array:', formattedLines[formattedLines.length - 1]);
-      console.log('Second-to-last line:', formattedLines[formattedLines.length - 2]);
+      // Now use Gemini to add categories to all transactions
+      console.log('🤖 Calling Gemini to categorize transactions...');
 
-      const formattedText = formattedLines.join('\n');
-
-      console.log('✅ CSV formatted successfully');
-      console.log('Total lines processed:', processedCount);
-      console.log('Lines skipped:', skippedCount);
-      console.log('Output lines:', formattedLines.length);
-      console.log('Formatted text length:', formattedText.length, 'characters');
-
-      // Check the end of the formatted text for truncation
-      const lastChars = formattedText.substring(formattedText.length - 200);
-      console.log('Last 200 characters of formatted text:', lastChars);
-
-      // Split the formatted text to verify line count
-      const verifyLines = formattedText.split('\n');
-      console.log('Verification: Split formatted text has', verifyLines.length, 'lines');
-      console.log('Verification: Last line is:', verifyLines[verifyLines.length - 1]);
-
-      console.log('First 3 lines:', formattedLines.slice(0, 3).join('\n'));
-      console.log('Last 3 lines:', formattedLines.slice(-3).join('\n'));
-
-      // Verify no truncation
-      if (formattedText.length < 1000) {
-        console.warn('⚠️ WARNING: Formatted text seems too short!');
+      if (!GEMINI_API_KEY) {
+        console.warn('⚠️ Gemini API key not available, skipping categorization');
+        // Return without categories
+        const formattedText = ['Date | Description | Amount | Balance', ...formattedLines].join('\n');
+        return {
+          success: true,
+          text: formattedText,
+        };
       }
 
-      // Check if the number of lines matches
-      if (verifyLines.length !== formattedLines.length) {
-        console.error('⚠️ WARNING: Line count mismatch after join!');
-        console.error('Expected:', formattedLines.length, 'Got:', verifyLines.length);
+      try {
+        const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash-exp' });
+
+        const categorizationPrompt = `You are categorizing financial transactions. Add a "Suggested_Category" column to each transaction.
+
+Available categories (use EXACTLY these names):
+- Housing & Rent
+- Transfers & Debt Payments
+- Food & Groceries
+- Cafes & Fast Food
+- Online Shopping & Retail
+- Entertainment & Leisure
+- Transport & Mobility
+- Insurance & Bills
+- Healthcare & Pharmacy
+- Personal Care & Clothing
+- Subscriptions & Digital Services
+- Business & API SaaS
+- Penalties / Late Fees
+- Income
+- Refunds / Peer Reimbursements
+- Miscellaneous
+
+Here are the transactions to categorize:
+${formattedLines.join('\n')}
+
+Instructions:
+1. For each transaction, analyze the description
+2. Add a fifth column with the appropriate category
+3. Output format: Date | Description | Amount | Balance | Suggested_Category
+4. Include the header row: Date | Description | Amount | Balance | Suggested_Category
+5. Categorize based on merchant/description (e.g., "Rewe" = Food & Groceries, "Netflix" = Subscriptions & Digital Services)
+6. Use "Miscellaneous" only when truly unclear
+7. Return ONLY the categorized transactions, no explanations
+
+Example output:
+Date | Description | Amount | Balance | Suggested_Category
+2025-06-01 | Rewe | -25.50 | 500.00 | Food & Groceries
+2025-06-02 | Netflix | -12.99 | 487.01 | Subscriptions & Digital Services`;
+
+        const result = await model.generateContent(categorizationPrompt);
+        const categorizedText = result.response.text();
+
+        console.log('✅ Categorization complete');
+        console.log('Categorized text length:', categorizedText.length);
+
+        // Log details before returning
+        const categorizedLines = categorizedText.split('\n');
+        console.log('Categorized lines:', categorizedLines.length);
+        console.log('First line:', categorizedLines[0]);
+        console.log('Last line:', categorizedLines[categorizedLines.length - 1]);
+
+        return {
+          success: true,
+          text: categorizedText,
+        };
+      } catch (error) {
+        console.error('❌ Error during categorization:', error);
+        console.log('Falling back to non-categorized data');
+
+        // Fallback: return without categories
+        const formattedText = ['Date | Description | Amount | Balance', ...formattedLines].join('\n');
+        return {
+          success: true,
+          text: formattedText,
+        };
       }
 
-      return {
-        success: true,
-        text: formattedText,
-      };
     }
 
     // If not a CSV or can't format, return raw text

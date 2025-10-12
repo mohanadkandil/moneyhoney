@@ -43,21 +43,43 @@ export async function convertExcelToText(
       const response = await fetch(fileUri);
       binaryData = await response.arrayBuffer();
     } else {
-      // Native platform - use expo-file-system
-      console.log('Reading Excel file from native filesystem...');
-      const FileSystem = require('expo-file-system');
-      const base64Data = await FileSystem.readAsStringAsync(fileUri, {
-        encoding: 'base64',
-      });
+      // Native platform - Use new File API (Expo SDK 54+)
+      console.log('Reading Excel file from native filesystem using new File API...');
 
-      // Convert base64 to binary
-      const binaryString = atob(base64Data);
-      const len = binaryString.length;
-      const bytes = new Uint8Array(len);
-      for (let i = 0; i < len; i++) {
-        bytes[i] = binaryString.charCodeAt(i);
+      // ✅ NEW API: Import File class from expo-file-system (not /legacy)
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { File } = require('expo-file-system');
+
+      try {
+        // Create File object from URI
+        const file = new File(fileUri);
+
+        // Read as ArrayBuffer directly (perfect for Excel binary files)
+        binaryData = await file.arrayBuffer();
+
+        console.log('✅ New File API success, binary data size:', binaryData.byteLength, 'bytes');
+      } catch (newApiError) {
+        console.warn('⚠️ New File API failed, falling back to legacy API:', newApiError);
+
+        // 🔄 FALLBACK: Use legacy API for base64 then convert to ArrayBuffer
+        // Import from expo-file-system/legacy to avoid deprecation warning
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const FileSystemLegacy = require('expo-file-system/legacy');
+        const base64Data = await FileSystemLegacy.readAsStringAsync(fileUri, {
+          encoding: 'base64',
+        });
+
+        // Convert base64 to binary ArrayBuffer
+        const binaryString = atob(base64Data);
+        const len = binaryString.length;
+        const bytes = new Uint8Array(len);
+        for (let i = 0; i < len; i++) {
+          bytes[i] = binaryString.charCodeAt(i);
+        }
+        binaryData = bytes.buffer;
+
+        console.log('✅ Legacy API fallback successful, size:', binaryData.byteLength, 'bytes');
       }
-      binaryData = bytes.buffer;
     }
 
     console.log('Excel file read, size:', binaryData.byteLength, 'bytes');
