@@ -16,7 +16,7 @@ export async function POST(req: Request) {
   }
 
   const result = streamText({
-    model: mem0("gpt-5", {
+    model: mem0("gpt-4o", {
       user_id: "mohanad-123",
     }),
     tools: {
@@ -30,7 +30,7 @@ export async function POST(req: Request) {
       }
     },
     system: `You are a highly knowledgeable personal finance AI assistant with expertise in comprehensive financial planning. You have special abilities to help users manage their financial goals directly in their app.${
-      accountStatementData ? `\n\n📊 **Account Statement Data Available:**\nThe user has provided their account statement with transaction history. Use this data to provide personalized financial insights and recommendations:\n\n${accountStatementData}\n\nAnalyze this data to:\n- Identify spending patterns and categories\n- Suggest budget optimizations\n- Highlight unusual transactions\n- Provide actionable financial advice based on actual spending behavior\n- Help create realistic financial goals based on their transaction history` : ''
+      accountStatementData ? `\n\n📊 **Account Statement Data Available:**\nThe user has provided their account statement with transaction history. Use this data to provide personalized financial insights and recommendations:\n\n${accountStatemxentData}\n\nAnalyze this data to:\n- Identify spending patterns and categories\n- Suggest budget optimizations\n- Highlight unusual transactions\n- Provide actionable financial advice based on actual spending behavior\n- Help create realistic financial goals based on their transaction history` : ''
     }
 
     🏦 **Core Financial Services:**
