@@ -1,5 +1,6 @@
 import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { Platform, StyleSheet, TouchableOpacity } from 'react-native';
+import { useRouter } from 'expo-router';
 
 import { Collapsible } from '@/components/ui/collapsible';
 import { ExternalLink } from '@/components/external-link';
@@ -10,6 +11,8 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Fonts } from '@/constants/theme';
 
 export default function TabTwoScreen() {
+  const router = useRouter();
+
   return (
     <ParallaxScrollView
       headerBackgroundColor={{ light: '#D0D0D0', dark: '#353636' }}
@@ -31,6 +34,28 @@ export default function TabTwoScreen() {
         </ThemedText>
       </ThemedView>
       <ThemedText>This app includes example code to help you get started.</ThemedText>
+
+      <Collapsible title="🔧 Developer Tools">
+        <ThemedText style={styles.devDescription}>
+          Test and iterate on AI prompts for stories and insights.
+        </ThemedText>
+
+        <TouchableOpacity
+          style={styles.devButton}
+          onPress={() => router.push('/dev-stories')}
+          activeOpacity={0.7}
+        >
+          <ThemedText style={styles.devButtonText}>📊 Story Generator Tool</ThemedText>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.devButton, { marginTop: 12 }]}
+          onPress={() => router.push('/dev-insights')}
+          activeOpacity={0.7}
+        >
+          <ThemedText style={styles.devButtonText}>💡 AI Insights Prompt Tester</ThemedText>
+        </TouchableOpacity>
+      </Collapsible>
       <Collapsible title="File-based routing">
         <ThemedText>
           This app has two screens:{' '}
@@ -108,5 +133,21 @@ const styles = StyleSheet.create({
   titleContainer: {
     flexDirection: 'row',
     gap: 8,
+  },
+  devDescription: {
+    marginBottom: 12,
+    opacity: 0.8,
+  },
+  devButton: {
+    backgroundColor: '#7C3AED',
+    borderRadius: 12,
+    padding: 14,
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  devButtonText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 15,
   },
 });
