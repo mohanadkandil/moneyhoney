@@ -1,5 +1,8 @@
 # 🍯 MoneyHoney - AI-Powered Personal Finance Assistant
 
+<p align="center">
+  <img src="https://i.ibb.co/8DP4JZZ3/Group-1-3.png" alt="Header Image" width="100%">
+</p>
 > **Transforming financial management through intelligent OCR, AI insights, and personalized goal tracking**
 
 ## 🎯 Problem Statement
