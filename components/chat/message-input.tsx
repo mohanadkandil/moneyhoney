@@ -3,24 +3,26 @@ import { View, TextInput, TouchableOpacity, Text, StyleSheet } from 'react-nativ
 import { IconSymbol } from '@/components/ui/icon-symbol';
 
 const colors = {
-  primary: '#1E40AF',
-  white: '#FFFFFF',
-  gray50: '#F9FAFB',
-  gray200: '#E5E7EB',
-  gray300: '#D1D5DB',
-  dark: '#0F172A',
-  muted: '#64748B',
-  expense: '#EF4444',
-  budget: '#8B5CF6',
-  investment: '#10B981',
+  primary: '#a855f7', // purple-500
+  white: '#ffffff',
+  gray50: '#faf8ff', // purple-50 (background)
+  gray100: '#efe1ff', // purple-100
+  gray200: '#e9d5ff', // purple-200
+  gray300: '#d8b4fe', // purple-300
+  dark: '#2f025a', // purple-950
+  muted: '#8c52bd', // sidebar-text-muted
+  expense: '#ef4444',
+  budget: '#a855f7', // purple-500
+  investment: '#10b981',
 };
 
 interface MessageInputProps {
   onSendMessage: (text: string) => void;
   isLoading?: boolean;
+  hasMessages?: boolean;
 }
 
-export function MessageInput({ onSendMessage, isLoading }: MessageInputProps) {
+export function MessageInput({ onSendMessage, isLoading, hasMessages }: MessageInputProps) {
   const [message, setMessage] = useState('');
 
   const handleSend = () => {
@@ -30,55 +32,36 @@ export function MessageInput({ onSendMessage, isLoading }: MessageInputProps) {
     }
   };
 
-  const quickActions = [
-    { icon: 'minus.circle', label: 'Add Expense', color: colors.expense, prompt: 'Help me track a new expense' },
-    { icon: 'chart.pie', label: 'Budget', color: colors.budget, prompt: 'Help me create a monthly budget' },
-    { icon: 'chart.line.uptrend.xyaxis', label: 'Invest', color: colors.investment, prompt: 'Give me investment advice for my goals' },
-  ];
-
   return (
     <View style={styles.container}>
-      <View style={styles.quickActionsContainer}>
-        {quickActions.map((action, index) => (
-          <TouchableOpacity
-            key={index}
-            style={styles.quickActionButton}
-            onPress={() => setMessage(action.prompt)}
-          >
-            <IconSymbol name={action.icon as any} size={16} color={action.color} />
-            <Text style={styles.quickActionText}>{action.label}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
       <View style={styles.inputContainer}>
         <View style={styles.textInputWrapper}>
           <TextInput
             value={message}
             onChangeText={setMessage}
-            placeholder="Ask about your finances..."
+            placeholder="Ask me anything about your finances..."
             placeholderTextColor={colors.muted}
             multiline
             style={styles.textInput}
           />
-        </View>
 
-        <TouchableOpacity
-          onPress={handleSend}
-          style={[
-            styles.sendButton,
-            {
-              backgroundColor: message.trim() && !isLoading ? colors.primary : colors.gray300
-            }
-          ]}
-          disabled={!message.trim() || isLoading}
-        >
-          {isLoading ? (
-            <IconSymbol name="arrow.clockwise" size={20} color="white" />
-          ) : (
-            <IconSymbol name="arrow.up" size={20} color="white" />
-          )}
-        </TouchableOpacity>
+          <TouchableOpacity
+            onPress={handleSend}
+            style={[
+              styles.sendButton,
+              {
+                opacity: message.trim() && !isLoading ? 1 : 0.3
+              }
+            ]}
+            disabled={!message.trim() || isLoading}
+          >
+            {isLoading ? (
+              <IconSymbol name="arrow.clockwise" size={16} color={colors.primary} />
+            ) : (
+              <IconSymbol name="arrow.up.circle.fill" size={28} color={colors.primary} />
+            )}
+          </TouchableOpacity>
+        </View>
       </View>
     </View>
   );
@@ -87,57 +70,47 @@ export function MessageInput({ onSendMessage, isLoading }: MessageInputProps) {
 const styles = StyleSheet.create({
   container: {
     backgroundColor: colors.white,
-    borderTopWidth: 1,
-    borderTopColor: colors.gray200,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  quickActionsContainer: {
-    flexDirection: 'row',
-    marginBottom: 12,
-    gap: 12,
-  },
-  quickActionButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.gray50,
-    borderRadius: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 8,
-  },
-  quickActionText: {
-    color: colors.dark,
-    fontWeight: '500',
-    marginLeft: 8,
-    fontSize: 14,
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    paddingBottom: 24,
   },
   inputContainer: {
-    flexDirection: 'row',
     alignItems: 'flex-end',
-    gap: 12,
   },
   textInputWrapper: {
-    flex: 1,
-    backgroundColor: colors.gray50,
-    borderRadius: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    minHeight: 44,
-    justifyContent: 'center',
+    width: '100%',
+    backgroundColor: colors.white,
+    borderRadius: 24,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    paddingRight: 50,
+    minHeight: 48,
+    maxHeight: 120,
+    borderWidth: 1.5,
+    borderColor: colors.gray200,
+    position: 'relative',
+    shadowColor: colors.primary,
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+    elevation: 4,
   },
   textInput: {
     color: colors.dark,
-    fontWeight: '500',
     fontSize: 16,
-    lineHeight: 20,
-    maxHeight: 96,
+    lineHeight: 22,
+    maxHeight: 100,
+    fontWeight: '400',
   },
   sendButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    position: 'absolute',
+    right: 10,
+    bottom: 10,
+    width: 28,
+    height: 28,
     alignItems: 'center',
     justifyContent: 'center',
   },

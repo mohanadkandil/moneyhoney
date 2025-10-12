@@ -5,13 +5,15 @@ import { Response } from "@/components/ai-elements/response";
 import { Message } from "@/app/(tabs)/chat";
 
 const colors = {
-  primary: "#1E40AF",
-  accent: "#10B981",
-  white: "#FFFFFF",
-  gray100: "#F3F4F6",
-  gray600: "#4B5563",
-  dark: "#0F172A",
-  muted: "#64748B",
+  primary: "#a855f7", // purple-500
+  accent: "#10b981",
+  white: "#ffffff",
+  gray100: "#efe1ff", // purple-100
+  gray600: "#9a51d9", // purple-600
+  dark: "#2f025a", // purple-950
+  muted: "#8c52bd", // sidebar-text-muted
+  userBubble: "#d2c4fa", // chat-user-bg from CSS
+  assistantBubble: "transparent", // chat-assistant-bg from CSS
 };
 
 interface MessageBubbleProps {
@@ -120,22 +122,40 @@ const styles = StyleSheet.create({
     maxWidth: "80%",
   },
   userBubble: {
-    backgroundColor: colors.primary,
-    borderRadius: 16,
-    borderBottomRightRadius: 6,
+    backgroundColor: colors.userBubble,
+    borderRadius: 18,
+    borderBottomRightRadius: 4,
     paddingHorizontal: 16,
     paddingVertical: 12,
+    shadowColor: colors.primary,
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 2,
   },
   aiBubble: {
-    backgroundColor: colors.gray100,
-    borderRadius: 16,
-    borderBottomLeftRadius: 6,
+    backgroundColor: colors.white,
+    borderRadius: 18,
+    borderBottomLeftRadius: 4,
     paddingHorizontal: 16,
     paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: colors.gray100,
+    shadowColor: colors.primary,
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
   },
   userText: {
-    color: colors.white,
-    fontWeight: "500",
+    color: colors.dark,
+    fontWeight: "600",
     fontSize: 16,
     lineHeight: 20,
   },
@@ -160,12 +180,20 @@ const styles = StyleSheet.create({
   aiAvatar: {
     width: 32,
     height: 32,
-    backgroundColor: colors.accent,
+    backgroundColor: colors.primary,
     borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 8,
     marginTop: 4,
+    shadowColor: colors.primary,
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 3,
   },
   avatarSpacer: {
     width: 40,

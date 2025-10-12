@@ -12,7 +12,26 @@ export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: Colors[colorScheme ?? 'light'].tint,
+        tabBarActiveTintColor: '#a855f7', // purple-500
+        tabBarInactiveTintColor: '#8c52bd', // sidebar-text-muted
+        tabBarStyle: {
+          backgroundColor: '#ffffff',
+          borderTopColor: '#e9d5ff', // purple-200
+          borderTopWidth: 1,
+          paddingTop: 8,
+          paddingBottom: 8,
+          height: 84,
+          shadowColor: '#a855f7',
+          shadowOffset: { width: 0, height: -2 },
+          shadowOpacity: 0.1,
+          shadowRadius: 8,
+          elevation: 8,
+        },
+        tabBarLabelStyle: {
+          fontSize: 12,
+          fontWeight: '600',
+          marginTop: 4,
+        },
         headerShown: false,
         tabBarButton: HapticTab,
       }}>

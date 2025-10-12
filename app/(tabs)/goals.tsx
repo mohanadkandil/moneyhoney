@@ -56,21 +56,21 @@ const goalCategories = [
     id: "investment" as GoalCategory,
     title: "Investment Goals",
     icon: "chart.line.uptrend.xyaxis",
-    color: "#8B5CF6",
+    color: "#a855f7", // purple-500
     description: "Retirement, portfolio growth, stocks",
   },
   {
     id: "budget" as GoalCategory,
     title: "Budget Goals",
     icon: "list.clipboard",
-    color: "#F59E0B",
+    color: "#9333ea", // purple-700
     description: "Monthly spending limits, expense reduction",
   },
   {
     id: "income" as GoalCategory,
     title: "Income Goals",
     icon: "arrow.up.circle",
-    color: "#06B6D4",
+    color: "#8b5cf6", // purple-500 variant
     description: "Salary increase, side hustle income",
   },
 ];
@@ -240,7 +240,7 @@ export default function GoalsScreen() {
 
   const ProgressCircle = ({ goal }: { goal: Goal }) => {
     const progress = getProgressPercentage(goal);
-    const size = 80;
+    const size = 90;
     const strokeWidth = 6;
     const radius = (size - strokeWidth) / 2;
     const circumference = 2 * Math.PI * radius;
@@ -298,7 +298,7 @@ export default function GoalsScreen() {
     <TouchableOpacity
       style={[
         styles.goalCard,
-        { backgroundColor: isDark ? "#1F2937" : "#FFFFFF" },
+        { backgroundColor: isDark ? "#1F2937" : "#ffffff" },
       ]}
       onPress={() => {
         setSelectedGoal(goal);
@@ -376,10 +376,10 @@ export default function GoalsScreen() {
             {
               backgroundColor:
                 goal.priority === "high"
-                  ? "#FEE2E2"
+                  ? "#fae8ff"
                   : goal.priority === "medium"
-                    ? "#FEF3C7"
-                    : "#F0FDF4",
+                    ? "#ede9fe"
+                    : "#f3e8ff",
             },
           ]}
         >
@@ -389,10 +389,10 @@ export default function GoalsScreen() {
               {
                 color:
                   goal.priority === "high"
-                    ? "#DC2626"
+                    ? "#c026d3"
                     : goal.priority === "medium"
-                      ? "#D97706"
-                      : "#16A34A",
+                      ? "#a855f7"
+                      : "#9333ea",
               },
             ]}
           >
@@ -411,7 +411,7 @@ export default function GoalsScreen() {
     <TouchableOpacity
       style={[
         styles.categoryCard,
-        { backgroundColor: isDark ? "#1F2937" : "#FFFFFF" },
+        { backgroundColor: isDark ? "#1F2937" : "#ffffff" },
       ]}
       onPress={() => {
         resetForm();
@@ -448,7 +448,7 @@ export default function GoalsScreen() {
       <View
         style={[
           styles.modalContainer,
-          { backgroundColor: isDark ? "#111827" : "#F9FAFB" },
+          { backgroundColor: isDark ? "#111827" : "#faf8ff" },
         ]}
       >
         <SafeAreaView style={styles.modalContent}>
@@ -643,23 +643,19 @@ export default function GoalsScreen() {
                         backgroundColor:
                           newGoalForm.priority === priority
                             ? priority === "high"
-                              ? "#FEE2E2"
+                              ? "#fae8ff"
                               : priority === "medium"
-                                ? "#FEF3C7"
-                                : "#F0FDF4"
-                            : isDark
-                              ? "#1F2937"
-                              : "#FFFFFF",
+                                ? "#ede9fe"
+                                : "#f3e8ff"
+                            : "#ffffff",
                         borderColor:
                           newGoalForm.priority === priority
                             ? priority === "high"
-                              ? "#DC2626"
+                              ? "#c026d3"
                               : priority === "medium"
-                                ? "#D97706"
-                                : "#16A34A"
-                            : isDark
-                              ? "#374151"
-                              : "#E5E7EB",
+                                ? "#a855f7"
+                                : "#9333ea"
+                            : "#e9d5ff",
                       },
                     ]}
                     onPress={() =>
@@ -673,13 +669,11 @@ export default function GoalsScreen() {
                           color:
                             newGoalForm.priority === priority
                               ? priority === "high"
-                                ? "#DC2626"
+                                ? "#c026d3"
                                 : priority === "medium"
-                                  ? "#D97706"
-                                  : "#16A34A"
-                              : isDark
-                                ? "#FFFFFF"
-                                : "#000000",
+                                  ? "#a855f7"
+                                  : "#9333ea"
+                              : "#8c52bd",
                         },
                       ]}
                     >
@@ -748,7 +742,7 @@ export default function GoalsScreen() {
       <View
         style={[
           styles.modalContainer,
-          { backgroundColor: isDark ? "#111827" : "#F9FAFB" },
+          { backgroundColor: isDark ? "#111827" : "#faf8ff" },
         ]}
       >
         <SafeAreaView style={styles.modalContent}>
@@ -842,14 +836,14 @@ export default function GoalsScreen() {
         presentationStyle="pageSheet"
         onRequestClose={() => setShowDetailsModal(false)}
       >
-        <View style={[styles.detailsModalContainer, { backgroundColor: isDark ? "#000000" : "#FFFFFF" }]}>
+        <View style={[styles.detailsModalContainer, { backgroundColor: isDark ? "#000000" : "#faf8ff" }]}>
           {/* Header */}
-          <View style={[styles.detailsHeader, { borderBottomColor: isDark ? "#1F2937" : "#E5E7EB" }]}>
+          <View style={[styles.detailsHeader, { borderBottomColor: "#e9d5ff" }]}>
             <TouchableOpacity
               style={styles.headerButton}
               onPress={() => setShowDetailsModal(false)}
             >
-              <IconSymbol name="xmark" size={22} color={isDark ? "#9CA3AF" : "#6B7280"} />
+              <IconSymbol name="xmark" size={22} color="#8c52bd" />
             </TouchableOpacity>
             <ThemedText style={styles.headerTitle}>Goal Details</ThemedText>
             <TouchableOpacity
@@ -859,7 +853,7 @@ export default function GoalsScreen() {
                 openUpdateModal(selectedGoal);
               }}
             >
-              <IconSymbol name="pencil" size={20} color="#3B82F6" />
+              <IconSymbol name="pencil" size={20} color="#a855f7" />
             </TouchableOpacity>
           </View>
 
@@ -870,16 +864,15 @@ export default function GoalsScreen() {
                 <ThemedText style={styles.heroTitle}>{selectedGoal.title}</ThemedText>
                 <ThemedText style={styles.heroSubtitle}>{selectedGoal.description || "No description"}</ThemedText>
 
-                {/* Progress Circle */}
-                <View style={styles.progressSection}>
-                  <View style={[styles.progressCircle, { borderColor: isDark ? "#1F2937" : "#E5E7EB" }]}>
-                    <View style={[styles.progressCircleInner, {
-                      backgroundColor: progressPercentage >= 100 ? "#10B981" : "#3B82F6",
-                      transform: [{ rotate: `${(progressPercentage / 100) * 360}deg` }]
-                    }]} />
-                    <View style={styles.progressCircleCenter}>
-                      <ThemedText style={styles.progressPercentage}>{Math.round(progressPercentage)}%</ThemedText>
-                      <ThemedText style={styles.progressLabel}>Complete</ThemedText>
+                {/* Progress Display */}
+                <View style={styles.progressDisplayContainer}>
+                  <View style={styles.progressInfoRow}>
+                    <ThemedText style={styles.progressPercentage}>{Math.round(progressPercentage)}%</ThemedText>
+                    <ThemedText style={styles.progressLabel}>Complete</ThemedText>
+                  </View>
+                  <View style={styles.progressBarContainer}>
+                    <View style={styles.progressBarTrack}>
+                      <View style={[styles.progressBarFill, { width: `${progressPercentage}%` }]} />
                     </View>
                   </View>
                 </View>
@@ -888,23 +881,23 @@ export default function GoalsScreen() {
 
             {/* Stats Cards */}
             <View style={styles.statsSection}>
-              <View style={[styles.statCardLarge, { backgroundColor: isDark ? "#1F2937" : "#F8FAFC" }]}>
+              <View style={styles.statCardLarge}>
                 <ThemedText style={styles.statCardTitle}>Current Amount</ThemedText>
-                <ThemedText style={[styles.statCardValue, { color: "#3B82F6" }]}>
+                <ThemedText style={[styles.statCardValue, { color: "#a855f7" }]}>
                   {formatCurrency(selectedGoal.currentAmount)}
                 </ThemedText>
               </View>
 
-              <View style={[styles.statCardLarge, { backgroundColor: isDark ? "#1F2937" : "#F8FAFC" }]}>
+              <View style={styles.statCardLarge}>
                 <ThemedText style={styles.statCardTitle}>Target Amount</ThemedText>
-                <ThemedText style={[styles.statCardValue, { color: "#10B981" }]}>
+                <ThemedText style={[styles.statCardValue, { color: "#7c3aed" }]}>
                   {formatCurrency(selectedGoal.targetAmount)}
                 </ThemedText>
               </View>
 
-              <View style={[styles.statCardLarge, { backgroundColor: isDark ? "#1F2937" : "#F8FAFC" }]}>
+              <View style={styles.statCardLarge}>
                 <ThemedText style={styles.statCardTitle}>Remaining</ThemedText>
-                <ThemedText style={[styles.statCardValue, { color: remainingAmount > 0 ? "#F59E0B" : "#10B981" }]}>
+                <ThemedText style={[styles.statCardValue, { color: remainingAmount > 0 ? "#d946ef" : "#a855f7" }]}>
                   {remainingAmount > 0 ? formatCurrency(remainingAmount) : "Complete! 🎉"}
                 </ThemedText>
               </View>
@@ -913,13 +906,13 @@ export default function GoalsScreen() {
             {/* AI Insights */}
             <View style={styles.insightsSection}>
               <View style={styles.sectionHeader}>
-                <IconSymbol name="sparkles" size={20} color="#F59E0B" />
+                <IconSymbol name="sparkles" size={20} color="#a855f7" />
                 <ThemedText style={styles.sectionTitle}>AI Insights</ThemedText>
               </View>
 
-              <View style={[styles.insightCardNew, { backgroundColor: isDark ? "#1F2937" : "#F8FAFC" }]}>
-                <View style={[styles.insightIconContainer, { backgroundColor: "#F59E0B20" }]}>
-                  <IconSymbol name="lightbulb" size={18} color="#F59E0B" />
+              <View style={styles.insightCardNew}>
+                <View style={[styles.insightIconContainer, { backgroundColor: "#ede9fe" }]}>
+                  <IconSymbol name="lightbulb" size={18} color="#a855f7" />
                 </View>
                 <View style={styles.insightTextContainer}>
                   <ThemedText style={styles.insightTitleNew}>Monthly Target</ThemedText>
@@ -929,9 +922,9 @@ export default function GoalsScreen() {
                 </View>
               </View>
 
-              <View style={[styles.insightCardNew, { backgroundColor: isDark ? "#1F2937" : "#F8FAFC" }]}>
-                <View style={[styles.insightIconContainer, { backgroundColor: "#10B98120" }]}>
-                  <IconSymbol name="chart.bar" size={18} color="#10B981" />
+              <View style={styles.insightCardNew}>
+                <View style={[styles.insightIconContainer, { backgroundColor: "#ede9fe" }]}>
+                  <IconSymbol name="chart.bar" size={18} color="#7c3aed" />
                 </View>
                 <View style={styles.insightTextContainer}>
                   <ThemedText style={styles.insightTitleNew}>Progress Status</ThemedText>
@@ -945,9 +938,9 @@ export default function GoalsScreen() {
                 </View>
               </View>
 
-              <View style={[styles.insightCardNew, { backgroundColor: isDark ? "#1F2937" : "#F8FAFC" }]}>
-                <View style={[styles.insightIconContainer, { backgroundColor: "#3B82F620" }]}>
-                  <IconSymbol name="clock" size={18} color="#3B82F6" />
+              <View style={styles.insightCardNew}>
+                <View style={[styles.insightIconContainer, { backgroundColor: "#ede9fe" }]}>
+                  <IconSymbol name="clock" size={18} color="#d946ef" />
                 </View>
                 <View style={styles.insightTextContainer}>
                   <ThemedText style={styles.insightTitleNew}>Timeline</ThemedText>
@@ -997,7 +990,7 @@ export default function GoalsScreen() {
     <SafeAreaView
       style={[
         styles.container,
-        { backgroundColor: isDark ? "#111827" : "#F9FAFB" },
+        { backgroundColor: isDark ? "#111827" : "#faf8ff" },
       ]}
     >
       <View style={styles.header}>
@@ -1005,7 +998,7 @@ export default function GoalsScreen() {
           Financial Goals
         </ThemedText>
         <TouchableOpacity
-          style={[styles.addButton, { backgroundColor: "#10B981" }]}
+          style={[styles.addButton, { backgroundColor: "#a855f7" }]}
           onPress={() => {
             resetForm();
             setShowCreateModal(true);
@@ -1020,12 +1013,12 @@ export default function GoalsScreen() {
         <TouchableOpacity
           style={[
             styles.aiBanner,
-            { backgroundColor: isDark ? "#1E293B" : "#F8FAFC" },
+            { backgroundColor: isDark ? "#1E293B" : "#ffffff" },
           ]}
           onPress={() => router.push("/chat")}
         >
           <View style={styles.aiIconContainer}>
-            <IconSymbol name="sparkles" size={24} color="#F59E0B" />
+            <IconSymbol name="sparkles" size={24} color="#a855f7" />
           </View>
           <View style={styles.aiBannerContent}>
             <ThemedText style={styles.aiBannerTitle}>
@@ -1035,7 +1028,7 @@ export default function GoalsScreen() {
               Get personalized advice and strategies to reach your goals faster
             </ThemedText>
           </View>
-          <IconSymbol name="chevron.right" size={20} color="#6B7280" />
+          <IconSymbol name="chevron.right" size={20} color="#8c52bd" />
         </TouchableOpacity>
 
         {/* Active Goals */}
@@ -1071,12 +1064,12 @@ export default function GoalsScreen() {
         <TouchableOpacity
           style={[
             styles.insightsCard,
-            { backgroundColor: isDark ? "#1F2937" : "#FFFFFF" },
+            { backgroundColor: isDark ? "#1F2937" : "#ffffff" },
           ]}
           onPress={() => router.push("/chat")}
         >
           <View style={styles.insightsHeader}>
-            <IconSymbol name="chart.bar.xaxis" size={24} color="#8B5CF6" />
+            <IconSymbol name="chart.bar.xaxis" size={24} color="#a855f7" />
             <ThemedText style={styles.insightsTitle}>Goal Insights</ThemedText>
           </View>
           <ThemedText style={styles.insightsText}>
@@ -1084,7 +1077,7 @@ export default function GoalsScreen() {
             AI for optimization strategies.
           </ThemedText>
           <View style={styles.insightsFooter}>
-            <ThemedText style={[styles.insightsLink, { color: "#8B5CF6" }]}>
+            <ThemedText style={[styles.insightsLink, { color: "#a855f7" }]}>
               View Detailed Analysis →
             </ThemedText>
           </View>
@@ -1123,6 +1116,7 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
     paddingHorizontal: 20,
+    paddingBottom: 20,
   },
   aiBanner: {
     flexDirection: "row",
@@ -1131,13 +1125,13 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     marginBottom: 24,
     borderWidth: 1,
-    borderColor: "#F59E0B20",
+    borderColor: "#e9d5ff",
   },
   aiIconContainer: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#FEF3C7",
+    backgroundColor: "#efe1ff",
     justifyContent: "center",
     alignItems: "center",
     marginRight: 12,
@@ -1155,22 +1149,25 @@ const styles = StyleSheet.create({
     opacity: 0.7,
   },
   section: {
-    marginBottom: 32,
+    marginBottom: 40,
   },
   sectionTitle: {
-    fontSize: 20,
-    fontWeight: "600",
-    marginBottom: 16,
+    fontSize: 22,
+    fontWeight: "700",
+    marginBottom: 20,
+    color: "#6b21a8",
   },
   goalCard: {
-    padding: 20,
-    borderRadius: 16,
-    marginBottom: 16,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 4,
+    padding: 24,
+    borderRadius: 20,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: "#e9d5ff",
+    shadowColor: "#a855f7",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    elevation: 8,
   },
   goalHeader: {
     flexDirection: "row",
@@ -1187,12 +1184,14 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   actionButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "rgba(107, 114, 128, 0.1)",
+    backgroundColor: "#efe1ff",
+    borderWidth: 1,
+    borderColor: "#e9d5ff",
   },
   goalTitle: {
     fontSize: 18,
@@ -1206,7 +1205,7 @@ const styles = StyleSheet.create({
   aiButton: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FEF3C7",
+    backgroundColor: "#efe1ff",
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 20,
@@ -1214,7 +1213,7 @@ const styles = StyleSheet.create({
   aiButtonText: {
     fontSize: 12,
     fontWeight: "600",
-    color: "#D97706",
+    color: "#a855f7",
     marginLeft: 4,
   },
   goalProgress: {
@@ -1227,6 +1226,8 @@ const styles = StyleSheet.create({
     marginRight: 20,
     justifyContent: "center",
     alignItems: "center",
+    width: 90,
+    height: 90,
   },
   progressCircle: {
     backgroundColor: "transparent",
@@ -1239,10 +1240,14 @@ const styles = StyleSheet.create({
     bottom: 0,
     justifyContent: "center",
     alignItems: "center",
+    width: 90,
+    height: 90,
   },
   progressPercentage: {
-    fontSize: 16,
-    fontWeight: "600",
+    fontSize: 14,
+    fontWeight: "700",
+    textAlign: "center",
+    color: "#a855f7",
   },
   goalAmounts: {
     flex: 1,
@@ -1267,8 +1272,9 @@ const styles = StyleSheet.create({
   },
   priorityBadge: {
     paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
   },
   priorityText: {
     fontSize: 12,
@@ -1281,15 +1287,17 @@ const styles = StyleSheet.create({
   },
   categoryCard: {
     width: (width - 52) / 2,
-    padding: 16,
-    borderRadius: 16,
+    padding: 20,
+    borderRadius: 20,
     marginBottom: 16,
     alignItems: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 4,
+    borderWidth: 1,
+    borderColor: "#e9d5ff",
+    shadowColor: "#a855f7",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    elevation: 8,
   },
   categoryIcon: {
     width: 60,
@@ -1313,13 +1321,15 @@ const styles = StyleSheet.create({
   },
   insightsCard: {
     padding: 20,
-    borderRadius: 16,
+    borderRadius: 20,
     marginBottom: 32,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
+    borderWidth: 1,
+    borderColor: "#e9d5ff",
+    shadowColor: "#a855f7",
+    shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowRadius: 12,
+    elevation: 6,
   },
   insightsHeader: {
     flexDirection: "row",
@@ -1412,10 +1422,17 @@ const styles = StyleSheet.create({
   },
   textInput: {
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 12,
     fontSize: 16,
+    borderColor: "#e9d5ff",
+    backgroundColor: "#ffffff",
+    shadowColor: "#a855f7",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
   },
   textArea: {
     height: 80,
@@ -1531,6 +1548,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 32,
     alignItems: "center",
+    backgroundColor: "#ffffff",
+    marginHorizontal: 20,
+    marginTop: 20,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "#e9d5ff",
+    shadowColor: "#a855f7",
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+    elevation: 4,
   },
   heroContent: {
     alignItems: "center",
@@ -1540,46 +1571,66 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     textAlign: "center",
     marginBottom: 8,
+    color: "#a855f7",
   },
   heroSubtitle: {
     fontSize: 16,
     opacity: 0.6,
     textAlign: "center",
     marginBottom: 32,
+    color: "#8c52bd",
   },
-  progressSection: {
+  progressDisplayContainer: {
+    width: "100%",
+    marginTop: 20,
+  },
+  progressInfoRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
     alignItems: "center",
-  },
-  progressCircle: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    borderWidth: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    position: "relative",
-  },
-  progressCircleInner: {
-    position: "absolute",
-    width: 104,
-    height: 104,
-    borderRadius: 52,
-    top: 8,
-    left: 8,
-  },
-  progressCircleCenter: {
-    alignItems: "center",
-    justifyContent: "center",
-    zIndex: 1,
+    marginBottom: 12,
   },
   progressPercentage: {
-    fontSize: 24,
-    fontWeight: "700",
+    fontSize: 32,
+    fontWeight: "800",
+    color: "#a855f7",
   },
   progressLabel: {
-    fontSize: 12,
-    opacity: 0.6,
-    marginTop: 2,
+    fontSize: 14,
+    fontWeight: "500",
+    color: "#8c52bd",
+    opacity: 0.8,
+  },
+  progressBarContainer: {
+    width: "100%",
+  },
+  progressBarTrack: {
+    width: "100%",
+    height: 8,
+    backgroundColor: "#ede9fe",
+    borderRadius: 12,
+    overflow: "hidden",
+    shadowColor: "#a855f7",
+    shadowOffset: {
+      width: 0,
+      height: 1,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  progressBarFill: {
+    height: "100%",
+    backgroundColor: "#a855f7",
+    borderRadius: 12,
+    shadowColor: "#a855f7",
+    shadowOffset: {
+      width: 0,
+      height: 1,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 2,
+    elevation: 2,
   },
   statsSection: {
     paddingHorizontal: 20,
@@ -1587,9 +1638,20 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   statCardLarge: {
+    backgroundColor: "#ffffff",
     padding: 20,
     borderRadius: 16,
     alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#e9d5ff",
+    shadowColor: "#a855f7",
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 3,
   },
   statCardTitle: {
     fontSize: 14,
@@ -1616,11 +1678,22 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
   insightCardNew: {
+    backgroundColor: "#ffffff",
     flexDirection: "row",
     padding: 16,
     borderRadius: 12,
     marginBottom: 12,
     alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#e9d5ff",
+    shadowColor: "#a855f7",
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 2,
   },
   insightIconContainer: {
     width: 36,

@@ -321,16 +321,8 @@ export function useChat(conversationId?: string) {
   allMessages.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
 
 
-  // Add welcome message if no messages exist
-  const messages: Message[] = allMessages.length === 0 ? [
-    {
-      id: 'welcome',
-      text: "Hi! I'm your personal finance AI assistant. How can I help you manage your money today?",
-      isUser: false,
-      timestamp: new Date(),
-      type: 'text'
-    }
-  ] : allMessages;
+  // Return messages as-is (empty state will be handled in UI)
+  const messages: Message[] = allMessages;
 
   const isLoading = status === 'streaming' || status === 'submitted';
 

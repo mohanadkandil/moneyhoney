@@ -3,10 +3,10 @@ import { View, Text, Animated, StyleSheet } from 'react-native';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 
 const colors = {
-  accent: '#10B981',
-  gray100: '#F3F4F6',
-  muted: '#64748B',
-  white: '#FFFFFF',
+  accent: '#a855f7', // purple-500
+  gray100: '#efe1ff', // purple-100
+  muted: '#8c52bd', // sidebar-text-muted
+  white: '#ffffff',
 };
 
 export function TypingIndicator() {
@@ -64,13 +64,31 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginRight: 8,
     marginTop: 4,
+    shadowColor: colors.accent,
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 3,
   },
   bubble: {
-    backgroundColor: colors.gray100,
-    borderRadius: 16,
-    borderBottomLeftRadius: 6,
+    backgroundColor: colors.white,
+    borderRadius: 18,
+    borderBottomLeftRadius: 4,
     paddingHorizontal: 16,
     paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: colors.gray100,
+    shadowColor: colors.accent,
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
   },
   typingContent: {
     flexDirection: 'row',

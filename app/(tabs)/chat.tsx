@@ -29,14 +29,22 @@ export default function ChatScreen() {
     resetDatabase,
   } = useChat();
 
+  const handleSuggestionPress = (suggestion: string) => {
+    sendMessage(suggestion);
+  };
+
   return (
     <SafeAreaView style={styles.container}>
-      <ChatHeader />
+      {/* <ChatHeader /> */}
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={styles.keyboardView}
       >
-        <MessageList messages={messages} isLoading={isLoading} />
+        <MessageList
+          messages={messages}
+          isLoading={isLoading}
+          onSuggestionPress={handleSuggestionPress}
+        />
         {/* <TouchableOpacity
           style={styles.debugButton}
           onPress={saveCurrentAIMessages}
@@ -49,7 +57,11 @@ export default function ChatScreen() {
         >
           <Text style={styles.debugButtonText}>Reset Database</Text>
         </TouchableOpacity> */}
-        <MessageInput onSendMessage={sendMessage} isLoading={isLoading} />
+        <MessageInput
+          onSendMessage={sendMessage}
+          isLoading={isLoading}
+          hasMessages={messages.length > 0}
+        />
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -58,7 +70,7 @@ export default function ChatScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "#faf8ff", // purple-50 background
   },
   keyboardView: {
     flex: 1,
