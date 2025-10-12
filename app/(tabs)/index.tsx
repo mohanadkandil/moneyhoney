@@ -4,6 +4,7 @@ import { processDocument } from '@/services/document-processor';
 import { analyzeSpendingFromText, type SpendingCategory } from '@/services/spending-analyzer-ocr';
 import { formatCurrency, formatCurrencyParts } from '@/utils/format';
 import { Colors } from '@/constants/Colors';
+import { setGlobalOCRData } from '@/lib/ocr-store';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View, TouchableOpacity } from 'react-native';
@@ -318,8 +319,9 @@ export default function HomeScreen() {
       console.log('Total lines in processResult.text:', textLines.length);
       console.log('Last line:', textLines[textLines.length - 1]);
 
-      // Store extracted text
+      // Store extracted text both locally and globally
       setExtractedText(processResult.text);
+      setGlobalOCRData(processResult.text);
 
       // Verify text was stored correctly
       console.log('Text stored in state, length should be:', processResult.text.length);
