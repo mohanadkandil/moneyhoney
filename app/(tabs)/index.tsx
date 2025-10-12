@@ -1,7 +1,15 @@
 import { BudgetCard } from '@/components/budget-card';
 import { FloatingActionButton } from '@/components/floating-action-button';
+import { StoryBubbles, type Story } from '@/components/story-bubbles';
+import { StoryViewer } from '@/components/story-viewer';
 import { processDocument } from '@/services/document-processor';
 import { analyzeSpendingFromText, type SpendingCategory } from '@/services/spending-analyzer-ocr';
+import { generateStories, loadStories, markStoryAsViewed } from '@/services/story-generator';
+import {
+  saveMonthlySpending,
+  getMonthlySpending,
+  type MonthlySpendingData,
+} from '@/services/monthly-spending-db';
 import { formatCurrency, formatCurrencyParts } from '@/utils/format';
 import { Colors } from '@/constants/Colors';
 import { setGlobalOCRData } from '@/lib/ocr-store';
@@ -21,22 +29,17 @@ export default function HomeScreen() {
   const [extractedText, setExtractedText] = useState<string>('');
   const [aiInsights, setAiInsights] = useState<{ [monthKey: string]: string }>({});
 
-  // Store all calculated data per month
-  const [monthlyData, setMonthlyData] = useState<{
-    [monthKey: string]: {
-      categories: SpendingCategory[];
-      totalSpent: number;
-      remainingBudget: number;
-      summary: string;
-    };
-  }>({});
-
   // Month navigation state
   const [selectedMonth, setSelectedMonth] = useState<Date>(new Date());
   const [availableMonths, setAvailableMonths] = useState<Date[]>([]);
 
   // Insights UI state
   const [isInsightsExpanded, setIsInsightsExpanded] = useState(false);
+
+  // Stories state
+  const [stories, setStories] = useState<Story[]>([]);
+  const [selectedStoryIndex, setSelectedStoryIndex] = useState(0);
+  const [isStoryViewerVisible, setIsStoryViewerVisible] = useState(false);
 
   // Calculate days until end of month (next paycheck)
   useEffect(() => {
@@ -53,8 +56,31 @@ export default function HomeScreen() {
     return () => clearInterval(interval);
   }, []);
 
+  // Load stories on mount
+  useEffect(() => {
+    loadStories().then(setStories);
+  }, []);
+
+  // Generate stories when spending data is available
+  useEffect(() => {
+    if (isDataReady && spendingCategories.length > 0 && stories.length === 0) {
+      generateStories(spendingCategories, totalSpent, totalBudget).then(setStories);
+    }
+  }, [isDataReady, spendingCategories, totalSpent, totalBudget, stories.length]);
+
   const handleConnectBank = () => {
     Alert.alert('Connect Bank', 'Bank connection feature coming soon!');
+  };
+
+  const handleStoryPress = (story: Story) => {
+    const index = stories.findIndex(s => s.id === story.id);
+    setSelectedStoryIndex(index);
+    setIsStoryViewerVisible(true);
+  };
+
+  const handleStoryViewed = (storyId: string) => {
+    markStoryAsViewed(storyId);
+    setStories(prev => prev.map(s => s.id === storyId ? { ...s, isNew: false } : s));
   };
 
   // Analyze spending for a specific month
@@ -104,21 +130,24 @@ export default function HomeScreen() {
       if (analysisResult.success && analysisResult.breakdown) {
         const spent = analysisResult.breakdown.totalSpent;
         const remaining = totalBudget - spent;
-        const monthKey = `${month.getFullYear()}-${month.getMonth()}`;
 
-        // Store data for this month
-        setMonthlyData(prev => ({
-          ...prev,
-          [monthKey]: {
-            categories: analysisResult.breakdown!.categories,
-            totalSpent: spent,
-            remainingBudget: remaining,
-            summary: analysisResult.breakdown!.summary,
-          },
-        }));
+        // Save to SQLite
+        const monthlyData: MonthlySpendingData = {
+          year: month.getFullYear(),
+          month: month.getMonth(),
+          totalSpent: spent,
+          totalBudget: totalBudget,
+          remainingBudget: remaining,
+          summary: analysisResult.breakdown.summary,
+          insights: analysisResult.breakdown.insights,
+          categories: analysisResult.breakdown.categories,
+        };
 
-        // Store insights if generated
+        await saveMonthlySpending(monthlyData);
+
+        // Store insights in state for quick access
         if (analysisResult.breakdown?.insights) {
+          const monthKey = `${month.getFullYear()}-${month.getMonth()}`;
           setAiInsights(prev => ({
             ...prev,
             [monthKey]: analysisResult.breakdown!.insights!,
@@ -173,19 +202,32 @@ export default function HomeScreen() {
     updateDisplayForMonth(newMonth);
   };
 
-  // Update display for a month (from cache)
-  const updateDisplayForMonth = (month: Date) => {
-    const monthKey = `${month.getFullYear()}-${month.getMonth()}`;
-    const data = monthlyData[monthKey];
+  // Update display for a month (from SQLite)
+  const updateDisplayForMonth = async (month: Date) => {
+    try {
+      console.log('Loading data from SQLite for:', month.toLocaleString('default', { month: 'long', year: 'numeric' }));
 
-    if (data) {
-      console.log('Loading cached data for:', month.toLocaleString('default', { month: 'long', year: 'numeric' }));
-      setSpendingCategories(data.categories);
-      setSpendingSummary(data.summary);
-      setTotalSpent(data.totalSpent);
-      setRemainingBudget(data.remainingBudget);
-    } else {
-      console.warn('No cached data for:', month.toLocaleString('default', { month: 'long', year: 'numeric' }));
+      const data = await getMonthlySpending(month.getFullYear(), month.getMonth());
+
+      if (data) {
+        setSpendingCategories(data.categories);
+        setSpendingSummary(data.summary ?? '');
+        setTotalSpent(data.totalSpent);
+        setRemainingBudget(data.remainingBudget);
+
+        // Load insights if available
+        if (data.insights) {
+          const monthKey = `${month.getFullYear()}-${month.getMonth()}`;
+          setAiInsights(prev => ({
+            ...prev,
+            [monthKey]: data.insights!,
+          }));
+        }
+      } else {
+        console.warn('No data found in SQLite for:', month.toLocaleString('default', { month: 'long', year: 'numeric' }));
+      }
+    } catch (error) {
+      console.error('Error loading month data from SQLite:', error);
     }
   };
 
@@ -396,6 +438,11 @@ export default function HomeScreen() {
           <Text style={styles.greetingSubtext}>Here's your financial overview</Text>
         </View>
 
+        {/* Story Bubbles */}
+        {stories.length > 0 && (
+          <StoryBubbles stories={stories} onStoryPress={handleStoryPress} />
+        )}
+
         {/* Budget Display with Progress Bar */}
         <LinearGradient
           colors={['#7C3AED', '#8B5CF6']} // 135deg gradient
@@ -505,6 +552,15 @@ export default function HomeScreen() {
       <FloatingActionButton
         onConnectBank={handleConnectBank}
         onUploadDocument={handleUploadDocument}
+      />
+
+      {/* Story Viewer Modal */}
+      <StoryViewer
+        visible={isStoryViewerVisible}
+        stories={stories}
+        initialStoryIndex={selectedStoryIndex}
+        onClose={() => setIsStoryViewerVisible(false)}
+        onStoryViewed={handleStoryViewed}
       />
     </View>
   );
