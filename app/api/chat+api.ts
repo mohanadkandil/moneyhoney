@@ -4,12 +4,19 @@ import { createMem0 } from '@mem0/vercel-ai-provider';
 import { streamText, UIMessage, convertToModelMessages, stepCountIs } from 'ai';
 
 export async function POST(req: Request) {
-  const { messages }: { messages: UIMessage[] } = await req.json();
+  const { messages, accountStatementData }: { messages: UIMessage[]; accountStatementData?: string } = await req.json();
   const mem0 = createMem0();
-  
+
+  if (accountStatementData) {
+    console.log('✅ Account statement data available in chat API');
+    console.log('Data length:', accountStatementData.length, 'characters');
+    console.log('First 200 chars:', accountStatementData.substring(0, 200));
+  } else {
+    console.log('ℹ️ No account statement data available in chat API');
+  }
 
   const result = streamText({
-    model: mem0("gpt-4o", {
+    model: mem0("gpt-5", {
       user_id: "mohanad-123",
     }),
     tools: {
@@ -22,7 +29,9 @@ export async function POST(req: Request) {
         console.log('Tool calls:', toolCalls.map(tc => tc.toolName));
       }
     },
-    system: `You are a highly knowledgeable personal finance AI assistant with expertise in comprehensive financial planning. You have special abilities to help users manage their financial goals directly in their app.
+    system: `You are a highly knowledgeable personal finance AI assistant with expertise in comprehensive financial planning. You have special abilities to help users manage their financial goals directly in their app.${
+      accountStatementData ? `\n\n📊 **Account Statement Data Available:**\nThe user has provided their account statement with transaction history. Use this data to provide personalized financial insights and recommendations:\n\n${accountStatementData}\n\nAnalyze this data to:\n- Identify spending patterns and categories\n- Suggest budget optimizations\n- Highlight unusual transactions\n- Provide actionable financial advice based on actual spending behavior\n- Help create realistic financial goals based on their transaction history` : ''
+    }
 
     🏦 **Core Financial Services:**
     - Budget creation, optimization, and expense tracking

@@ -8,6 +8,7 @@ import { database, ChatMessage, Conversation } from '@/lib/database';
 import { addMemories } from '@mem0/vercel-ai-provider';
 import { LanguageModelV2Prompt } from "@ai-sdk/provider";
 import { useGoalsStore } from '@/lib/store/goalsStore';
+import { getGlobalOCRData } from '@/lib/ocr-store';
 
 export function useChat(conversationId?: string) {
   const [currentConversationId, setCurrentConversationId] = useState<string | null>(conversationId || null);
@@ -24,7 +25,18 @@ export function useChat(conversationId?: string) {
 
   const { messages: aiMessages, sendMessage: aiSendMessage, status } = useAIChat({
     transport: new DefaultChatTransport({
-      fetch: expoFetch as unknown as typeof globalThis.fetch,
+      fetch: async (url, options) => {
+        // Intercept the fetch to add OCR data dynamically
+        const body = JSON.parse(options?.body as string || '{}');
+        body.accountStatementData = getGlobalOCRData();
+
+        const modifiedOptions = {
+          ...options,
+          body: JSON.stringify(body)
+        };
+
+        return expoFetch(url, modifiedOptions) as unknown as Response;
+      },
       api: generateAPIUrl('/api/chat'),
     }),
     onError: error => console.error(error, 'ERROR'),
